@@ -12,9 +12,9 @@ could break that promise needs a test that proves it doesn't.
 
 ## Set up
 
-You need Python 3.11 or newer, 7-Zip, bsdtar, shellcheck and gitleaks 8.19 or newer
-(the first with the `gitleaks git` command), plus the libraries Qt needs for the
-desktop app.
+You need Python 3.11 or newer, 7-Zip, bsdtar, shellcheck and gitleaks 8.19.1 or newer
+(8.19.0 added the `gitleaks git` command, but it fails in that release), plus the
+libraries Qt needs for the desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:

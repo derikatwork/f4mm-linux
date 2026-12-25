@@ -86,7 +86,7 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     version, digest = env["GITLEAKS_VERSION"], env["GITLEAKS_SHA256"]
     assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
     assert f'echo "{digest}  gitleaks_{version}_linux_x64.tar.gz" | sha256sum -c -' in text
-    assert "gitleaks 8.19 or newer" in text
+    assert "gitleaks 8.19.1 or newer" in text
 
 
 def _gitleaks_install_block() -> str:
@@ -187,26 +187,53 @@ def test_ac5_ci_actions_are_pinned_to_commits():
                     assert step["with"]["persist-credentials"] is False
 
 
-#: Any command that can install Python packages.
-_PACKAGE_TOOL = re.compile(r"\b(?:pip[\d.]*|pipx|uvx?|ensurepip|easy_install|poetry|pdm|conda|mamba)\b")
-#: The only lines in CI that may use one. Anything added to them could come unhashed from PyPI.
-_ALLOWED_PACKAGE_LINES = re.compile(r"python -m pip install --require-hashes -r requirements/(?:ci|lint)\.txt"
-                                    r"|python -m pip install --no-deps --no-build-isolation -e \."
-                                    r"|python -m pip check")
+#: Every command CI runs, word for word (continued lines joined). A list of
+#: install commands to refuse missed pip3, pip by its path and options before
+#: "install" (SEC-16), then pip's own environment variables (QA-19), so CI may
+#: now do only what is listed here: a new command needs a line here too.
+_CI_RUN_LINES = {
+    "python -m pip install --require-hashes -r requirements/lint.txt",
+    "ruff check bethmm tests tools",
+    "shellcheck install.sh",
+    'cd "$RUNNER_TEMP"',
+    'curl -sSLf -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/'
+    'gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"',
+    'echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -',
+    "tar -xzf gitleaks.tar.gz gitleaks",
+    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner .',
+    "sudo apt-get update",
+    "sudo apt-get install -y --no-install-recommends 7zip libarchive-tools libegl1 libgl1 libxkbcommon0 "
+    "libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 libglib2.0-0t64",
+    "python -m pip install --require-hashes -r requirements/ci.txt",
+    "python -m pip install --no-deps --no-build-isolation -e .",
+    "python -m pip check",
+    "python -m pytest -q",
+}
+#: The only environment variables CI sets: pip, uv and Python read their own.
+_CI_ENV = {"GITLEAKS_VERSION", "GITLEAKS_SHA256", "QT_QPA_PLATFORM"}
 #: The only actions CI may use, and the inputs each may be given (setup-python can install packages).
 _ALLOWED_ACTIONS = {"actions/checkout": {"fetch-depth", "persist-credentials"},
                     "actions/setup-python": {"python-version"}}
+#: The settings a job and a step may have. Others change where or how steps run
+#: (a container, another workflow, a working directory).
+_JOB_KEYS = {"name", "runs-on", "timeout-minutes", "strategy", "env", "steps"}
+_STEP_KEYS = {"name", "uses", "with", "run", "env", "shell"}
 
 
 def _ci_install_problems(workflow: dict) -> list[str]:
-    """Each way CI could install a package that isn't hash-locked."""
+    """Each way CI could install a package that isn't hash-locked: anything it
+    runs, sets or uses that isn't listed above."""
     problems = []
-    for scope in (workflow, *workflow["jobs"].values()):
+    for scope, where in [(workflow, "workflow"), *((job, name) for name, job in workflow["jobs"].items())]:
         shell = scope.get("defaults", {}).get("run", {}).get("shell", "bash")
         if shell != "bash":
-            problems.append(f"default shell {shell!r}")
+            problems.append(f"{where}: default shell {shell!r}")
+        problems += [f"{where}: sets {key}" for key in set(scope.get("env", {})) - _CI_ENV]
     for name, job in workflow["jobs"].items():
-        for step in job["steps"]:
+        problems += [f"{name}: job setting {key!r}" for key in set(job) - _JOB_KEYS]
+        for step in job.get("steps", []):
+            problems += [f"{name}: step setting {key!r}" for key in set(step) - _STEP_KEYS]
+            problems += [f"{name}: a step sets {key}" for key in set(step.get("env", {})) - _CI_ENV]
             if "uses" in step:
                 action = step["uses"].split("@")[0]
                 inputs = set(step.get("with", {}))
@@ -216,10 +243,9 @@ def _ci_install_problems(workflow: dict) -> list[str]:
                 continue
             if step.get("shell", "bash") != "bash":  # another shell's commands aren't read here
                 problems.append(f"{name}: a step run by {step['shell']!r}")
-            for line in step["run"].replace("\\\n", " ").splitlines():
-                line = line.strip()
-                if _PACKAGE_TOOL.search(line) and not _ALLOWED_PACKAGE_LINES.fullmatch(line):
-                    problems.append(f"{name}: {line}")
+            for line in re.sub(r"\s*\\\n\s*", " ", step["run"]).splitlines():
+                if line.strip() and line.strip() not in _CI_RUN_LINES:
+                    problems.append(f"{name}: runs {line.strip()}")
     return problems
 
 
@@ -257,20 +283,39 @@ _STEPS_ROUND_THE_LOCKS = {
                       f"subprocess.run([sys.executable, '-m', 'p' 'ip', 'install', '{_MORE}'])"},
     "an action that installs": {"uses": "pypa/gh-action-pip-audit@" + "0" * 40},
     "setup-python installing": {"uses": "actions/setup-python@" + "0" * 40, "with": {"pip-install": _MORE}},
+    "pip's own settings": {"env": {"PIP_REQUIREMENT": "requirements/extra.txt"},
+                           "run": "python -m pip install --no-deps --no-build-isolation -e ."},
+    "pip's settings for later steps": {"run": 'echo "PIP_REQUIREMENT=requirements/extra.txt" >> "$GITHUB_ENV"'},
+    "a setting set in the shell": {"run": "export PIP_REQUIREMENT=requirements/extra.txt"},
+    "another working directory": {"working-directory": "vendor",
+                                  "run": "python -m pip install --no-deps --no-build-isolation -e ."},
 }
 
 
 @pytest.mark.parametrize("step", list(_STEPS_ROUND_THE_LOCKS), ids=list(_STEPS_ROUND_THE_LOCKS))
 def test_ac5_every_way_round_the_locks_is_caught(step):
-    """Ways a CI step could install a package that isn't hash-locked (SEC-16)."""
+    """Ways a CI step could install a package that isn't hash-locked (SEC-16, QA-19)."""
     workflow = _workflow()
     workflow["jobs"]["test"]["steps"].insert(-1, _STEPS_ROUND_THE_LOCKS[step])
     assert _ci_install_problems(workflow)
 
 
-def test_ac5_another_default_shell_is_caught():
+_JOBS_ROUND_THE_LOCKS = {
+    "another default shell": lambda w: w["jobs"]["test"].update(defaults={"run": {"shell": "python"}}),
+    "a default shell for the workflow": lambda w: w.update(defaults={"run": {"shell": "python"}}),
+    "pip's settings for a job": lambda w: w["jobs"]["test"].update(env={"PIP_EDITABLE": "vendor/pkg"}),
+    "pip's settings for the workflow": lambda w: w.update(env={"PIP_REQUIREMENT": "requirements/extra.txt"}),
+    "Python's settings": lambda w: w["jobs"]["test"].update(env={"PYTHONPATH": "vendor"}),
+    "a container": lambda w: w["jobs"]["test"].update(container="python:3.13"),
+    "another workflow": lambda w: w["jobs"].update(more={"uses": "./.github/workflows/more.yml"}),
+}
+
+
+@pytest.mark.parametrize("change", list(_JOBS_ROUND_THE_LOCKS), ids=list(_JOBS_ROUND_THE_LOCKS))
+def test_ac5_every_job_setting_round_the_locks_is_caught(change):
+    """Job and workflow settings that could change what CI's installs fetch (QA-19)."""
     workflow = _workflow()
-    workflow["jobs"]["test"]["defaults"] = {"run": {"shell": "python"}}
+    _JOBS_ROUND_THE_LOCKS[change](workflow)
     assert _ci_install_problems(workflow)
 
 

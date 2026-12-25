@@ -48,3 +48,7 @@ timestamp,work_item,event,stage,severity,category,origin,count,note
 2026-12-25T12:20:01,WI-001,finding,security,Low,private,2,1,SEC-15
 2026-12-25T12:20:02,WI-001,finding,security,Low,private,2,1,SEC-16
 2026-12-25T12:20:12,WI-001,gate_fail,gate3,,,,3,"Security withheld its revision-2 sign-off while SEC-14 to SEC-16 were open"
+2026-12-25T12:33:24,WI-001,finding,qa,Low,test-gap,2,1,QA-17 hash-lock test missed pip3 and pip -q install spellings (same defect as SEC-16; fixed in ea3e66d and verified by QA)
+2026-12-25T12:33:24,WI-001,finding,qa,Low,docs,2,1,QA-18 docs say gitleaks 8.19 or newer but 8.19.0 fails the scan and the hook
+2026-12-25T12:33:24,WI-001,finding,qa,Low,private,2,1,QA-19 (to Security)
+2026-12-25T12:33:24,WI-001,gate_fail,gate3,,,,1,"QA withheld its revision-2 sign-off while QA-18 and QA-19 were open"
