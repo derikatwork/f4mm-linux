@@ -23,8 +23,9 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-  # Secret scanning needs the gitleaks program on your PATH:
-  #   Ubuntu: sudo apt install gitleaks      Fedora: sudo dnf install gitleaks
+  # Secret scanning needs gitleaks 8.19 or newer on your PATH. Fedora's package is new
+  # enough (sudo dnf install gitleaks); Ubuntu 24.04's is 8.16, too old: install the
+  # release CI uses, as CONTRIBUTING.md ("Set up") shows.
   - repo: local
     hooks:
       - id: gitleaks

@@ -78,6 +78,17 @@ def test_ac2_ruff_version_is_the_same_everywhere():
     assert in_ci and in_contributing and in_pre_commit
 
 
+def test_ac2_gitleaks_release_is_the_same_everywhere():
+    """CONTRIBUTING.md installs the gitleaks release CI downloads, checked
+    against the same checksum, so the documented commands keep working."""
+    env = next(job["env"] for job in _workflow()["jobs"].values() if "GITLEAKS_VERSION" in job.get("env", {}))
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    version, digest = env["GITLEAKS_VERSION"], env["GITLEAKS_SHA256"]
+    assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
+    assert f'echo "{digest}  gitleaks_{version}_linux_x64.tar.gz" | sha256sum -c -' in text
+    assert "gitleaks 8.19 or newer" in text
+
+
 def test_ac3_policies_have_real_reporting_instructions():
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     assert "Report a vulnerability" in security
@@ -134,9 +145,9 @@ def test_ac5_ci_installs_only_hash_locked_packages():
     installs = [line.strip() for job in _workflow()["jobs"] for line in _runs(job).splitlines()
                 if "pip install" in line]
     assert installs
-    for line in installs:
-        assert ("--require-hashes -r requirements/" in line
-                or ("--no-deps" in line and "--no-build-isolation" in line)), line
+    for line in installs:  # these forms only: anything added to a line could come unhashed from PyPI
+        assert (re.fullmatch(r"python -m pip install --require-hashes -r requirements/(ci|lint)\.txt", line)
+                or line == "python -m pip install --no-deps --no-build-isolation -e ."), line
     for lock in ("ci.txt", "lint.txt"):
         text = (ROOT / "requirements" / lock).read_text(encoding="utf-8")
         pins = re.findall(r"^([A-Za-z0-9_.-]+)==\S+ \\$", text, re.M)

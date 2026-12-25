@@ -12,15 +12,34 @@ could break that promise needs a test that proves it doesn't.
 
 ## Set up
 
-You need Python 3.11 or newer, 7-Zip, bsdtar, shellcheck and gitleaks, plus the
-libraries Qt needs for the desktop app.
+You need Python 3.11 or newer, 7-Zip, bsdtar, shellcheck and gitleaks 8.19 or newer
+(the first with the `gitleaks git` command), plus the libraries Qt needs for the
+desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:
-sudo apt install python3-venv 7zip libarchive-tools shellcheck gitleaks libxcb-cursor0
-# Fedora:
+sudo apt install python3-venv 7zip libarchive-tools shellcheck libxcb-cursor0
+# Fedora (its gitleaks package is 8.30.1, the version CI uses):
 sudo dnf install python3 7zip bsdtar ShellCheck gitleaks xcb-util-cursor xcb-util-wm
+```
 
+Ubuntu 24.04's own gitleaks package is 8.16, which is too old: the secret scan and the
+commit hook stop with `unknown command "git"`. Install the release CI uses instead,
+checked against its checksum (for x86-64 PCs; on other processors, take the matching
+file from the release page and check it against the release's checksums file):
+
+```bash
+cd "$(mktemp -d)"
+curl -sSLfO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -
+tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+install -D -m 755 gitleaks ~/.local/bin/gitleaks
+gitleaks version     # 8.30.1; if it isn't found, log out and back in
+```
+
+Then get the code:
+
+```bash
 git clone https://github.com/derikatwork/f4mm-linux.git
 cd f4mm-linux
 python3 -m venv .venv
