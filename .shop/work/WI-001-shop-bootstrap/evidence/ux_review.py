@@ -13,7 +13,7 @@ os.chdir(home / "Downloads")
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtGui import QFont, QPalette, QColor
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication
 app = QApplication([]); app.setStyle("Fusion"); app.setFont(QFont("Inter", 10))
 from bethmm.cli import main as bethmm
 from bethmm.gui.main_window import MainWindow
