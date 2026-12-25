@@ -216,6 +216,7 @@ _ALLOWED_ACTIONS = {"actions/checkout": {"fetch-depth", "persist-credentials"},
                     "actions/setup-python": {"python-version"}}
 #: The settings a job and a step may have. Others change where or how steps run
 #: (a container, another workflow, a working directory).
+_WORKFLOW_KEYS = {"name", True, "on", "permissions", "concurrency", "jobs", "env", "defaults"}  # YAML reads on as True
 _JOB_KEYS = {"name", "runs-on", "timeout-minutes", "strategy", "env", "steps"}
 _STEP_KEYS = {"name", "uses", "with", "run", "env", "shell"}
 
@@ -223,7 +224,10 @@ _STEP_KEYS = {"name", "uses", "with", "run", "env", "shell"}
 def _ci_install_problems(workflow: dict) -> list[str]:
     """Each way CI could install a package that isn't hash-locked: anything it
     runs, sets or uses that isn't listed above."""
-    problems = []
+    problems = [f"workflow setting {key!r}" for key in set(workflow) - _WORKFLOW_KEYS]
+    defaults = workflow.get("defaults", {})
+    problems += [f"default {key!r}" for key in set(defaults) - {"run"}]
+    problems += [f"default run setting {key!r}" for key in set(defaults.get("run", {})) - {"shell"}]
     for scope, where in [(workflow, "workflow"), *((job, name) for name, job in workflow["jobs"].items())]:
         shell = scope.get("defaults", {}).get("run", {}).get("shell", "bash")
         if shell != "bash":
@@ -243,10 +247,30 @@ def _ci_install_problems(workflow: dict) -> list[str]:
                 continue
             if step.get("shell", "bash") != "bash":  # another shell's commands aren't read here
                 problems.append(f"{name}: a step run by {step['shell']!r}")
-            for line in re.sub(r"\s*\\\n\s*", " ", step["run"]).splitlines():
-                if line.strip() and line.strip() not in _CI_RUN_LINES:
-                    problems.append(f"{name}: runs {line.strip()}")
+            for line in re.sub(r"[ \t]*\\\n[ \t]*", " ", step["run"]).split("\n"):
+                line = line.strip(" \t")  # only what bash drops too: strip() would drop a no-break space
+                if line and line not in _CI_RUN_LINES:
+                    problems.append(f"{name}: runs {line!r}")
     return problems
+
+
+def _other_workflows(folder: Path) -> list[str]:
+    """Workflow files other than ci.yml, which these tests don't read."""
+    return sorted(p.name for p in folder.iterdir() if p.name != "ci.yml")
+
+
+def test_ac5_ci_is_the_only_workflow(tmp_path):
+    """Every check here reads ci.yml: another workflow file would run unchecked (SEC-17)."""
+    assert _other_workflows(WORKFLOW.parent) == []
+    (tmp_path / "ci.yml").write_text("", encoding="utf-8")
+    (tmp_path / "release.yml").write_text("", encoding="utf-8")
+    assert _other_workflows(tmp_path) == ["release.yml"]
+
+
+def test_ac5_ci_is_plain_ascii():
+    """A character a reviewer can't see, such as a no-break space, can't hide in ci.yml (SEC-17)."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert [c for c in text if not (c == "\n" or " " <= c <= "~")] == []
 
 
 def test_ac5_ci_installs_only_hash_locked_packages():
@@ -289,6 +313,8 @@ _STEPS_ROUND_THE_LOCKS = {
     "a setting set in the shell": {"run": "export PIP_REQUIREMENT=requirements/extra.txt"},
     "another working directory": {"working-directory": "vendor",
                                   "run": "python -m pip install --no-deps --no-build-isolation -e ."},
+    "a no-break space": {"run": "python -m pip install --no-deps --no-build-isolation -e .\u00a0"},
+    "a no-break space before a line break": {"run": "python -m pip install --no-deps --no-build-isolation -e .\u00a0\\\n"},
 }
 
 
@@ -308,12 +334,15 @@ _JOBS_ROUND_THE_LOCKS = {
     "Python's settings": lambda w: w["jobs"]["test"].update(env={"PYTHONPATH": "vendor"}),
     "a container": lambda w: w["jobs"]["test"].update(container="python:3.13"),
     "another workflow": lambda w: w["jobs"].update(more={"uses": "./.github/workflows/more.yml"}),
+    "a working directory for the workflow": lambda w: w.update(defaults={"run": {"working-directory": "vendor"}}),
+    "a new workflow setting": lambda w: w.update({"run-name": "x"}),
+    "another kind of default": lambda w: w.update(defaults={"run": {"shell": "bash"}, "other": {}}),
 }
 
 
 @pytest.mark.parametrize("change", list(_JOBS_ROUND_THE_LOCKS), ids=list(_JOBS_ROUND_THE_LOCKS))
 def test_ac5_every_job_setting_round_the_locks_is_caught(change):
-    """Job and workflow settings that could change what CI's installs fetch (QA-19)."""
+    """Job and workflow settings that could change what CI's installs fetch (QA-19, SEC-17)."""
     workflow = _workflow()
     _JOBS_ROUND_THE_LOCKS[change](workflow)
     assert _ci_install_problems(workflow)
