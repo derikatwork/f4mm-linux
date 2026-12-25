@@ -34,3 +34,13 @@ timestamp,work_item,event,stage,severity,category,origin,count,note
 2026-12-25T07:42:12,WI-001,finding,qa,Low,test-gap,2,1,QA-12 hygiene test doesn't check CI runs on Ubuntu 24.04 (AC-5)
 2026-12-25T08:28:35,WI-001,gate_pass,gate3,,,,0,"QA and Security signed off; evidence in pr.md, run on b525b76"
 2026-12-25T08:28:35,WI-001,pr_submitted,gate3,,,,1,revision 1
+2026-12-25T08:46:40,WI-001,pr_decision,gate4,,denied,,5,review-1: 5 of 8 Gate 4 items failed (6 denial items)
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,High,Security,,1,tracked .shop files disclose specifics of 1 unfixed private finding (details private)
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Medium,Documentation,,1,CONTRIBUTING apt gitleaks is 8.16 on Ubuntu 24.04: secret-scan command and pre-commit hook fail
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Medium,Process,,1,Designer and Security sign-offs not recorded in their own reports; UX items still Open
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Process,,1,ledger logs SEC-6 CI half as pre-existing and has no gate_fail for Gate 3
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Tests,,1,hash-lock hygiene test passes an unhashed --no-deps install from PyPI
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Code quality,,1,evidence scripts hard-code the checkout path; ux_more.py unreadable
+2026-12-25T03:55:06,WI-001,finding,security,Low,private,1,1,"SEC-6, the half in this item's first ci.yml (2137c79): fixed in round 1, verified by Security. Recorded at review 1's request; the SEC-6 row above is the other half"
+2026-12-25T07:19:18,WI-001,gate_fail,gate3,,,,1,"Developer's Gate 3 run: pre-commit failed on committed evidence files (DEV-1). Recorded at review 1's request"
+2026-12-25T07:42:12,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off while QA-12 was open. Recorded at review 1's request"

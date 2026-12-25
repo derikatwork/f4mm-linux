@@ -41,8 +41,8 @@
 - **Severity:** Medium
 - **Route to:** Developer
 - **Stage of origin:** 1 Design (no colour tokens or contrast rule defined)
-- **Evidence:** `shots/normal-mods.png` (the "Quiet Mod" row). Palette from `normal-info.json`: `DisabledText #bebebe`, `Base #ffffff`. Code: `bethmm/gui/models.py:100-101` and `:249-250`.
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/normal-mods.png` (the "Quiet Mod" row). Palette from `normal-info.json`: `DisabledText #bebebe`, `Base #ffffff`. Code: `bethmm/gui/models.py:100-101` and `:249-250`.
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-2: Plugins tab — problem rows use pure red at 4.0:1
 - **Type:** Accessibility
@@ -52,8 +52,8 @@
 - **Severity:** Low
 - **Route to:** Developer
 - **Stage of origin:** 1 Design
-- **Evidence:** `shots/normal-plugins.png` and `shots/zoom-plugins.png`; `bethmm/gui/models.py:247-248`.
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/normal-plugins.png` and `.shop/private/evidence/zoom-plugins.png`; `bethmm/gui/models.py:247-248`.
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-3: Main window — a damaged manifest shows false numbers and gives no way forward
 - **Type:** Usability (Nielsen #1 visibility of system status, #9 help users recover from errors)
@@ -68,8 +68,8 @@
 - **Severity:** Medium
 - **Route to:** Developer and Designer
 - **Stage of origin:** 1 Design (no error state designed for the main window)
-- **Evidence:** `shots/damaged-mods.png`; `more-damaged.json`: `status "… 0 mod(s), 0 enabled · 0 symlink(s) deployed"`, `act_deploy: true`, `after_deploy_told: ("Couldn't do that", "…manifest.db is not a readable manifest: file is not a database")`, and the messages tail shows the lines repeated.
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/damaged-mods.png`; `more-damaged.json`: `status "… 0 mod(s), 0 enabled · 0 symlink(s) deployed"`, `act_deploy: true`, `after_deploy_told: ("Couldn't do that", "…manifest.db is not a readable manifest: file is not a database")`, and the messages tail shows the lines repeated.
+- **Status:** Moved to the backlog: WI-003 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-4: Files tab — the "In the game folder" column header is cut off
 - **Type:** Visual consistency
@@ -78,8 +78,8 @@
 - **Severity:** Low
 - **Route to:** Developer
 - **Stage of origin:** 2 Build
-- **Evidence:** `shots/normal-mods.png`, `shots/zoom-plugins.png` (right pane).
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/normal-mods.png`, `.shop/private/evidence/zoom-plugins.png` (right pane).
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-5: Mod list and details — the empty states give no guidance
 - **Type:** Usability (Nielsen #10 help and documentation, #6 recognition rather than recall)
@@ -90,8 +90,8 @@
 - **Severity:** Low
 - **Route to:** Developer and Designer
 - **Stage of origin:** 1 Design (empty states not specified)
-- **Evidence:** `shots/nomods-mods.png`, `shots/normal-mods.png` (right pane).
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/nomods-mods.png`, `.shop/private/evidence/normal-mods.png` (right pane).
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-6: Main window — the main controls have no accessible names
 - **Type:** Accessibility
@@ -102,7 +102,7 @@
 - **Route to:** Developer
 - **Stage of origin:** 2 Build
 - **Evidence:** `normal-info.json` → `unnamed_visible_controls`: `QComboBox acc=''`, `ModTable acc=''` (two), `QTreeWidget acc=''`. `more-nomods.json` → tab order shows `QComboBox:` with no name.
-- **Status:** Open
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
 
 ### UX-7: Status bar — at small widths the counts are cut off and the long path stays
 - **Type:** Responsive
@@ -111,5 +111,28 @@
 - **Severity:** Low
 - **Route to:** Developer
 - **Stage of origin:** 1 Design
-- **Evidence:** `shots/small-mods.png`.
-- **Status:** Open
+- **Evidence:** `.shop/private/evidence/small-mods.png`.
+- **Status:** Moved to the backlog: WI-005 in `.shop/backlog.md`. It is pre-existing in the desktop app, which WI-001 doesn't change.
+
+## Round 2 — this item's own text, and sign-off (2026-12-25, revision 2)
+
+**Reviewer:** Front-End Designer (acting role). Review 1 found that this report had no sign-off, no review of WI-001's own text, and UX-1 to UX-7 still marked Open.
+
+**Routing:** UX-1 to UX-7 are pre-existing in the desktop app, which WI-001 doesn't change. UX-3 goes with the damaged-manifest work in WI-003, and the rest to WI-005, as `.shop/backlog.md` already listed. Each status above now says so.
+
+**WI-001's own text, read against the app and the README:**
+
+| Text | Checked | Result |
+| --- | --- | --- |
+| Bug report form | Every field says what to give and why. The version command matches where the README's step 3 clones the app (`~/f4mm-linux`). The log path matches `bethmm/paths.py`. *Help ▸ Open the log file* exists (`main_window.py`). It asks people to remove anything personal from logs. | OK |
+| Feature request form | It asks for the problem before the solution, and the game list matches the bug form. | OK |
+| Issue chooser (`config.yml`) and SECURITY.md | The steps are plain and numbered, and the examples are in the user's terms. Both send people to GitHub's private reporting form, which works only once the owner turns it on (BL-5, an assumption for the owner). Until then they lead to a page that doesn't exist. | OK once BL-5 is done; that is the owner's step, not a text defect |
+| README's new Contributing and License sections | They are short and link each file, and the trademark notice is plain. | OK |
+| CONTRIBUTING.md (revision 2) | Commands for both distributions, each shown separately. Revision 2 adds the gitleaks install for Ubuntu 24.04, with the error people would otherwise see, `unknown command "git"`. | OK |
+| Pull request template | A checklist a contributor can tick, matching CONTRIBUTING's commands. | OK |
+
+**Evidence paths:** 9 references to `shots/` were corrected to `.shop/private/evidence/`, where the screenshots are (review 1 nit).
+
+**Open items in this report:** none. UX-1 to UX-7 are in the backlog.
+
+Designer sign-off for WI-001: zero open items in ux-report.md; WI-001's own text reviewed (revision 2). — 2026-12-25

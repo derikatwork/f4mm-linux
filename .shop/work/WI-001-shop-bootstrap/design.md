@@ -34,7 +34,7 @@ None changed. The app keeps the Qt Fusion palette it already uses; the Designer'
 - **CI** (`.github/workflows/ci.yml`) has three independent jobs on `ubuntu-24.04`, the same Ubuntu release as the shop's verification environment:
   - `lint`: ruff 0.17.8, pinned, plus shellcheck;
   - `secrets`: gitleaks 8.30.1, downloaded from its release and checked against its SHA-256, scanning the full history (`fetch-depth: 0`);
-  - `test`: a matrix of Python 3.11 (the oldest supported) and 3.13. It installs 7zip, libarchive-tools and the Qt runtime libraries from apt, installs the app with `pip install -e '.[gui,dev,gui-dev]'` as CONTRIBUTING.md does, and runs pytest offscreen.
+  - `test`: a matrix of Python 3.11 (the oldest supported) and 3.13. It installs 7zip, libarchive-tools and the Qt runtime libraries from apt, installs CI's hash-locked packages (`pip install --require-hashes -r requirements/ci.txt`), then the app itself with `pip install --no-deps --no-build-isolation -e .`, so nothing more is fetched; `pip check` confirms the set is complete. It runs pytest offscreen. (Round 1 changed this from the unpinned `pip install -e '.[gui,dev,gui-dev]'` the first design had: SEC-6, CI half.)
 - **CI security:**
   - `permissions: contents: read`;
   - every action pinned to a full commit SHA with the tag in a comment;
@@ -96,8 +96,8 @@ None: no schema change. Rolling back WI-001 means reverting its commit; nothing 
     - Deploy removes only links it recorded and only moves originals to backups.
     - Deleting is limited to the app's own folders.
   - **Accepted by design:** mods are code. DLL and script-extender plugins run inside Wine with the user's full rights, which no mod manager can prevent.
-  - **CI:** a read-only token and pinned actions. Installs still need a hash-locked lock file.
-  - **Result:** 6 findings, details private: 1 Critical, 1 Medium, 4 Low. All are pre-existing and none is in this item's files. They are scheduled as WI-002 onward in `.shop/backlog.md`.
+  - **CI:** a read-only token and pinned actions. CI's installs come from hash-locked lock files (added in round 1).
+  - **Result:** 6 findings, details private: 1 Critical, 1 Medium, 4 Low. Five are pre-existing in app code this item doesn't touch, and are scheduled as WI-002 onward in `.shop/backlog.md`. The sixth, SEC-6, has two halves: one pre-existing and scheduled, the other CI's unpinned installs. That CI half came from this item's own first `ci.yml` (2137c79), was fixed in round 1 (add4767), and was verified by Security.
 
 ## Test plan (QA)
 | AC | Test type | Test data | Expected result |

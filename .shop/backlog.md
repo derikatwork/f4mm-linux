@@ -30,3 +30,9 @@ The owner approves the scope of each before it starts (Gate 1).
 - **BL-3** A Fedora CI job (a `fedora:45` container: dnf packages, Python 3.15, PySide6 6.12.0). It couldn't be verified in the shop's environment, so it was kept out of WI-001's CI. Found during WI-001 by the Repository Administrator.
 - **BL-4** Widen the lint rules beyond pyflakes, one rule family at a time. Ruff 0.17's defaults report 133 issues on main. Found during WI-001 by the Repository Administrator.
 - **BL-5** Owner action, not code: switch on GitHub's private vulnerability reporting (Settings → Code security → Private vulnerability reporting). SECURITY.md and CODE_OF_CONDUCT.md point people at it. Found during WI-001 by the Repository Administrator.
+- **BL-6** CI hardening: add `--only-binary :all:` to the locked installs, so a missing wheel can never fall back to building from source (whose build dependencies pip doesn't hash-check), and run pip-audit on the locks in CI. Found during WI-001 by Security (round 2). The third note, accepting `--no-deps --no-build-isolation` only on `-e .`, is done in WI-001 revision 2.
+- **BL-7** Ideas from the WI-001 baseline review, not defects:
+  - QA: when a deploy fails after `enable`, the CLI prints `Enabled '…'` before the failure lines. Leading with the failure would read better.
+  - QA: `check-links` looks for Wine before checking the folder for characters `cmd` can't pass, so without Wine the user sees the Wine message, not the explanation.
+  - QA: two mods with the same display name show identical rows. A tell-apart such as the Nexus ID or " (2)" would help.
+  - DBA: `plugins.name_key` uses `str.lower()`, while paths use `fold_path`. One shared folding function would keep them consistent.
