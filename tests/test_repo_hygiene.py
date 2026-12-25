@@ -31,8 +31,21 @@ def _in_git_checkout() -> bool:
 needs_git = pytest.mark.skipif(not _in_git_checkout(), reason="not a git checkout")
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """Refuses a key given twice in one mapping. PyYAML keeps the last one, and
+    a reader that kept the first would run something the tests never saw."""
+
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        keys = [self.construct_object(key, deep=deep) for key, _ in node.value]
+        twice = sorted({str(key) for key in keys if keys.count(key) > 1})
+        if twice:
+            raise yaml.constructor.ConstructorError(None, None, f"keys given twice: {twice}", node.start_mark)
+        return super().construct_mapping(node, deep)
+
+
 def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
 
 
 def _steps(job: str) -> list[dict]:
@@ -81,7 +94,7 @@ def test_ac2_ruff_version_is_the_same_everywhere():
 def test_ac2_gitleaks_release_is_the_same_everywhere():
     """CONTRIBUTING.md installs the gitleaks release CI downloads, checked
     against the same checksum, so the documented commands keep working."""
-    env = next(job["env"] for job in _workflow()["jobs"].values() if "GITLEAKS_VERSION" in job.get("env", {}))
+    env = _workflow()["jobs"]["secrets"]["env"]  # the only place CI may set them (QA-20)
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     version, digest = env["GITLEAKS_VERSION"], env["GITLEAKS_SHA256"]
     assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
@@ -209,8 +222,18 @@ _CI_RUN_LINES = {
     "python -m pip check",
     "python -m pytest -q",
 }
-#: The only environment variables CI sets: pip, uv and Python read their own.
-_CI_ENV = {"GITLEAKS_VERSION", "GITLEAKS_SHA256", "QT_QPA_PLATFORM"}
+#: The only environment variables CI sets, where it sets each, and what each may
+#: hold. pip, uv and Python read their own, and the secret scan runs whatever
+#: the gitleaks values download, so a step can't point them elsewhere (QA-20).
+_CI_ENV = {
+    "job secrets": {"GITLEAKS_VERSION": r"\d+\.\d+\.\d+", "GITLEAKS_SHA256": r"[0-9a-f]{64}"},
+    "steps of test": {"QT_QPA_PLATFORM": "offscreen"},
+}
+
+
+def _env_problems(where: str, env: dict, allowed: dict) -> list[str]:
+    return [f"{where}: sets {key}={value!r}" for key, value in env.items()
+            if key not in allowed or not re.fullmatch(allowed[key], str(value))]
 #: The only actions CI may use, and the inputs each may be given (setup-python can install packages).
 _ALLOWED_ACTIONS = {"actions/checkout": {"fetch-depth", "persist-credentials"},
                     "actions/setup-python": {"python-version"}}
@@ -232,12 +255,12 @@ def _ci_install_problems(workflow: dict) -> list[str]:
         shell = scope.get("defaults", {}).get("run", {}).get("shell", "bash")
         if shell != "bash":
             problems.append(f"{where}: default shell {shell!r}")
-        problems += [f"{where}: sets {key}" for key in set(scope.get("env", {})) - _CI_ENV]
+        problems += _env_problems(where, scope.get("env", {}), _CI_ENV.get(f"job {where}", {}) if scope is not workflow else {})
     for name, job in workflow["jobs"].items():
         problems += [f"{name}: job setting {key!r}" for key in set(job) - _JOB_KEYS]
         for step in job.get("steps", []):
             problems += [f"{name}: step setting {key!r}" for key in set(step) - _STEP_KEYS]
-            problems += [f"{name}: a step sets {key}" for key in set(step.get("env", {})) - _CI_ENV]
+            problems += _env_problems(f"{name}: a step", step.get("env", {}), _CI_ENV.get(f"steps of {name}", {}))
             if "uses" in step:
                 action = step["uses"].split("@")[0]
                 inputs = set(step.get("with", {}))
@@ -337,15 +360,39 @@ _JOBS_ROUND_THE_LOCKS = {
     "a working directory for the workflow": lambda w: w.update(defaults={"run": {"working-directory": "vendor"}}),
     "a new workflow setting": lambda w: w.update({"run-name": "x"}),
     "another kind of default": lambda w: w.update(defaults={"run": {"shell": "bash"}, "other": {}}),
+    "another gitleaks release for the install step": lambda w: _step(w, "secrets", "curl").update(
+        env={"GITLEAKS_VERSION": "8.19.1", "GITLEAKS_SHA256": "0" * 64}),
+    "another repository's file as the gitleaks release": lambda w: w["jobs"]["secrets"]["env"].update(
+        GITLEAKS_VERSION="1/../../../../../rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz#"),
+    "a gitleaks checksum that isn't one": lambda w: w["jobs"]["secrets"]["env"].update(GITLEAKS_SHA256="x"),
+    "the gitleaks values for the workflow": lambda w: w.update(env={"GITLEAKS_VERSION": "8.30.1"}),
+    "the gitleaks values for another job": lambda w: w["jobs"]["test"].update(env={"GITLEAKS_SHA256": "0" * 64}),
+    "another display for the tests": lambda w: _step(w, "test", "pytest").update(env={"QT_QPA_PLATFORM": "xcb"}),
 }
+
+
+def _step(workflow: dict, job: str, runs: str) -> dict:
+    return next(step for step in workflow["jobs"][job]["steps"] if runs in step.get("run", ""))
 
 
 @pytest.mark.parametrize("change", list(_JOBS_ROUND_THE_LOCKS), ids=list(_JOBS_ROUND_THE_LOCKS))
 def test_ac5_every_job_setting_round_the_locks_is_caught(change):
-    """Job and workflow settings that could change what CI's installs fetch (QA-19, SEC-17)."""
+    """Job and workflow settings that could change what CI's installs fetch (QA-19, SEC-17, QA-20)."""
     workflow = _workflow()
     _JOBS_ROUND_THE_LOCKS[change](workflow)
     assert _ci_install_problems(workflow)
+
+
+@pytest.mark.parametrize("twice", ["run", "env"])
+def test_ac5_a_key_given_twice_in_ci_yml_is_refused(twice):
+    """PyYAML would keep the second run: line (or env:) of a step, and another
+    reader might run the first (QA-20)."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    step = "      - name: Tests (the desktop app's tests run offscreen)\n"
+    assert step in text
+    with pytest.raises(yaml.constructor.ConstructorError, match=f"keys given twice: \\['{twice}'\\]"):
+        yaml.load(text.replace(step, f"{step}        {twice}: x\n"), Loader=_UniqueKeyLoader)
+    assert yaml.load(text, Loader=_UniqueKeyLoader) == yaml.safe_load(text)
 
 
 def test_ac6_pre_commit_runs_the_same_checks():
