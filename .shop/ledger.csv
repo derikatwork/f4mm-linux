@@ -32,3 +32,5 @@ timestamp,work_item,event,stage,severity,category,origin,count,note
 2026-12-25T03:50:03,WI-001,first_pass,qa,,,,3,baseline review of main
 2026-12-25T07:19:18,WI-001,finding,review,Low,failing-check,6,1,"DEV-1 found by the Developer re-running Gate 3: pre-commit failed on committed evidence files (the first run predated tracking them)"
 2026-12-25T07:42:12,WI-001,finding,qa,Low,test-gap,2,1,QA-12 hygiene test doesn't check CI runs on Ubuntu 24.04 (AC-5)
+2026-12-25T08:28:35,WI-001,gate_pass,gate3,,,,0,"QA and Security signed off; evidence in pr.md, run on b525b76"
+2026-12-25T08:28:35,WI-001,pr_submitted,gate3,,,,1,revision 1
