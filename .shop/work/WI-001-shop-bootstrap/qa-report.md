@@ -128,7 +128,46 @@
 - **Expected:** a test fails. AC-5 says CI runs "on Ubuntu 24.04 for Python 3.11 and 3.13", and AC-10 says `tests/test_repo_hygiene.py` "automates AC-1 to AC-8". The Python matrix is asserted (`== ["3.11", "3.13"]`); the runner is not.
 - **Actual:** `16 passed in 0.13s`.
 - **Linked AC:** AC-5, AC-10
-- **Status:** Open
+- **Status:** Closed: fixed and verified at b525b76 (commit b03b94f). Regression test: `tests/test_repo_hygiene.py::test_ac5_ci_runs_lint_secret_scan_and_tests`, which now asserts that every job runs on `ubuntu-24.04`. The repro mutant and two narrower ones now fail it. Evidence: "QA-12 retest" below.
+
+### QA-12 retest and Gate 3 recheck — 2026-12-25
+
+**Build:** `shop/WI-001-shop-bootstrap` at **b525b76**. Since cf03e90 it adds b03b94f. `git diff --stat cf03e90 b525b76` shows, besides the shop documents, only `tests/test_repo_hygiene.py` (+2):
+
+```
+runners = {name: job["runs-on"] for name, job in workflow["jobs"].items()}
+assert runners == dict.fromkeys(runners, "ubuntu-24.04")  # AC-5 names the runner; "latest" moves
+```
+
+The checks were run in a clean clone (`/tmp/claude-0/s/543401070074/scratchpad/qa2/r3/wi001-clean`). Logs are in `/tmp/claude-0/s/543401070074/scratchpad/qa2/r3/logs/` (named `r3/logs/…`).
+
+**QA-12: fixed and verified** (`r3/logs/wi001-qa12.txt`). Each mutant was reverted after its run.
+
+| Mutant | Result |
+| --- | --- |
+| none (baseline) | `16 passed` |
+| QA-12's repro: all jobs `ubuntu-latest` | `FAILED test_ac5_ci_runs_lint_secret_scan_and_tests`, `assert {'lint': 'ubu...buntu-latest'} == {'lint': 'ubu...ubuntu-24.04'}` |
+| only the first job `ubuntu-22.04` | the same test fails |
+| only the last job `runs-on: ${{ matrix.os }}` | the same test fails |
+
+**Recheck** (`r3/logs/wi001-recheck.txt`, `r3/logs/wi001-suite.txt`):
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Hygiene tests, as asked, in `/home/user/f4mm-linux` | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 0.13s` |
+| Full suite, in `/home/user/f4mm-linux` | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q` | `1377 passed, 6 warnings in 54.63s`. That is the same count as at cf03e90; b03b94f adds an assertion, not a test |
+| Hygiene mutation set, rerun | the 15 mutants from round 2 that can be run (as in `r2/logs/wi001-mutations.txt`; the `requirements/ci.txt` one needs pip) | **15 of 15 killed**, including the runner mutant that survived in round 2 |
+| pre-commit, clean clone | `PATH=…/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0, `git status` clean afterwards |
+| gitleaks, ruff, shellcheck, actionlint | `gitleaks git --redact .`; `ruff check bethmm tests tools`; `shellcheck install.sh`; `actionlint -shellcheck=/usr/bin/shellcheck .github/workflows/ci.yml` | `no leaks found`; `All checks passed!`; exit 0; exit 0 |
+
+**Result:**
+- There are no open items in this report.
+  - QA-1 and QA-2 are in the backlog (WI-006).
+  - QA-3 is fixed and verified in WI-002.
+  - QA-12 is fixed and verified.
+- This round found nothing new.
+
+QA: zero open items in qa-report.md, full suite passing (1377 tests) — 2026-12-25
 
 ---
 

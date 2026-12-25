@@ -48,7 +48,7 @@ Baseline round 1 on main (with this branch's files): **6 findings**, 1 Critical,
 - **The Critical (SEC-1):** fixed in WI-002, stacked on this branch. It and the other 4 are pre-existing in app code this item doesn't touch, and are scheduled in `.shop/backlog.md`.
 
 ## Gate 3 checklist (evidence for each)
-All commands were run on this branch's head, cf03e90.
+All commands were run on b525b76; the commit after it changes only this file and `qa-report.md`.
 - [x] **CI-equivalent checks pass locally:**
   - `ruff check bethmm tests tools` → "All checks passed!" This is ruff 0.17.8 from `requirements/lint.txt`, installed with `--require-hashes`.
   - `shellcheck install.sh` → clean.
@@ -61,7 +61,7 @@ All commands were run on this branch's head, cf03e90.
 - [x] **Every pre-existing defect is in the ledger and the backlog:**
   - 26 `finding` rows for 25 defects, because QA-3 and SEC-1 are the same defect, found independently.
   - Each is fixed here (the CI half of SEC-6) or scheduled: WI-002 to WI-006, BL-1 and BL-2. All are reported to the owner.
-- [ ] **`qa-report.md` zero open items:** QA-1 and QA-2 are pre-existing and moved to WI-006, which QA agreed. QA retested QA-3 as **fixed and verified** in WI-002. QA's Gate 3 check found QA-12 (Low): the hygiene test didn't check CI's runner. That is fixed in this branch's latest commit, with the new assertion failing when one job is changed to `ubuntu-latest`. Awaiting QA's retest and sign-off.
+- [x] **`qa-report.md` zero open items:** QA-1 and QA-2 are pre-existing and moved to WI-006, which QA agreed. QA retested QA-3 as **fixed and verified** in WI-002. QA's Gate 3 check found QA-12 (Low): the hygiene test didn't check CI's runner. It was fixed in b03b94f. QA verified it: the assertion fails for every job on `ubuntu-latest`, for one job on 22.04, and for a runner taken from a matrix variable. QA's rerun of the round-2 mutation set killed 15 of 15.
 - [x] **`ux-report.md`:** UX-1 to UX-7 are pre-existing, in the desktop app (WI-003 and WI-005); this item changes no screen. For its own user-facing text, the Designer has reviewed the issue forms, the PR template and the README's Contributing and License sections against `design.md` (screen text table), and they match.
 - [x] **Red team zero open findings in this item's scope:** SEC-6's CI half is verified. Security signed off on cf03e90, after confirming the bootstrap files are byte-identical to add4767, `.shop/private/` is ignored with no private file tracked, `tests/test_repo_hygiene.py` passes (16), actionlint is clean and gitleaks finds nothing in the tree or the history.
 - [x] **Migrations:** none; there is no schema change.
@@ -71,9 +71,9 @@ All commands were run on this branch's head, cf03e90.
   - `gitleaks git --redact` over the full history → "no leaks found"; `gitleaks dir` over the tree → "no leaks found".
   - The staged shop files were also grepped for names, emails and session paths: none. Two evidence files had their temporary paths replaced with `$TMPDIR`.
   - Open security findings are only counted. In the ledger their category is `private`, with the real one in `.shop/private/` until each is fixed.
-- [ ] **Sign-offs:** below.
+- [x] **Sign-offs:** below.
 
 ## Sign-offs
 - Designer: signed. The bootstrap's user-facing text matches the design; the pre-existing UX findings are scheduled. (2026-12-25)
-- QA: pending.
+- QA: "zero open items in qa-report.md, full suite passing (1377 tests)". (2026-12-25)
 - Security: "zero open findings in WI-001's scope (the bootstrap: CI, pre-commit, policies, .gitignore, hash-locked requirements, including the CI half of SEC-6)". (2026-12-25)
