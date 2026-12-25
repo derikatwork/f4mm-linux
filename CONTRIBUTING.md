@@ -28,6 +28,14 @@ python3 -m venv .venv
 .venv/bin/pre-commit install      # runs the checks below before every commit
 ```
 
+CI installs the exact versions in [requirements/ci.txt](requirements/ci.txt) and
+[requirements/lint.txt](requirements/lint.txt), each with its hashes, so a changed or
+replaced release on PyPI stops the build instead of reaching it. To move to newer
+versions, edit `requirements/ci.in` or `requirements/lint.in`, run the `uv pip compile`
+command at the top of the matching `.txt` file ([uv](https://docs.astral.sh/uv/)), and
+open a pull request with the result. A new ruff version also goes in
+`.pre-commit-config.yaml` and in the install line above.
+
 ## Run the checks
 
 These are the same checks CI runs on every pull request

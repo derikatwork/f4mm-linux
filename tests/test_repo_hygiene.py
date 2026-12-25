@@ -70,7 +70,7 @@ def test_ac2_contributing_shows_the_ci_checks():
 
 def test_ac2_ruff_version_is_the_same_everywhere():
     """CI, pre-commit and CONTRIBUTING.md must lint with the same ruff."""
-    in_ci = re.findall(r"ruff==([\d.]+)", _runs("lint"))
+    in_ci = re.findall(r"^ruff==([\d.]+)", (ROOT / "requirements" / "lint.txt").read_text(encoding="utf-8"), re.M)
     in_contributing = re.findall(r"ruff==([\d.]+)", (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8"))
     hooks = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     in_pre_commit = [r["rev"].lstrip("v") for r in hooks["repos"] if r["repo"].endswith("/ruff-pre-commit")]
@@ -124,6 +124,25 @@ def test_ac5_ci_actions_are_pinned_to_commits():
                 assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
                 if step["uses"].startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] is False
+
+
+def test_ac5_ci_installs_only_hash_locked_packages():
+    """Every pip install in CI takes its packages from a hash-locked list, and
+    the app's own install fetches nothing more (no build isolation, no deps)."""
+    installs = [line.strip() for job in _workflow()["jobs"] for line in _runs(job).splitlines()
+                if "pip install" in line]
+    assert installs
+    for line in installs:
+        assert ("--require-hashes -r requirements/" in line
+                or ("--no-deps" in line and "--no-build-isolation" in line)), line
+    for lock in ("ci.txt", "lint.txt"):
+        text = (ROOT / "requirements" / lock).read_text(encoding="utf-8")
+        pins = re.findall(r"^([A-Za-z0-9_.-]+)==\S+ \\$", text, re.M)
+        assert pins and len(re.findall(r"^    --hash=sha256:[0-9a-f]{64}", text, re.M)) >= len(pins), lock
+    # The lock holds what the app and its test extras need.
+    ci = (ROOT / "requirements" / "ci.txt").read_text(encoding="utf-8").lower()
+    for name in ("pyyaml==", "pyside6-essentials==", "shiboken6==", "pytest==", "pytest-qt==", "setuptools=="):
+        assert f"\n{name}" in ci, name
 
 
 def test_ac6_pre_commit_runs_the_same_checks():

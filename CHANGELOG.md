@@ -12,6 +12,7 @@ All notable changes to BETH Mod Manager are recorded here. The format follows
 - Continuous integration on every push to `main` and every pull request: lint, shell
   lint, a secret scan of the full history, and the full test suite on Python 3.11 and 3.13.
 - Pre-commit checks matching CI, a pull request template, and bug and feature forms.
+- CI installs its Python packages from hash-locked lists (`requirements/`).
 - `ASSETS.md`, recording the source and license of every image in the repository.
 
 ## 0.1.0 — not yet tagged
