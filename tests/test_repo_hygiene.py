@@ -112,6 +112,8 @@ def test_ac5_ci_runs_lint_secret_scan_and_tests():
     checkout = next(s for s in _steps("secrets") if s.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["fetch-depth"] == 0  # the whole history, not just the last commit
     test_job = workflow["jobs"]["test"]
+    runners = {name: job["runs-on"] for name, job in workflow["jobs"].items()}
+    assert runners == dict.fromkeys(runners, "ubuntu-24.04")  # AC-5 names the runner; "latest" moves
     assert test_job["strategy"]["matrix"]["python"] == ["3.11", "3.13"]
     assert "python -m pytest" in _runs("test")
     assert any(s.get("env", {}).get("QT_QPA_PLATFORM") == "offscreen" for s in test_job["steps"])
