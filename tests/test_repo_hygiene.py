@@ -7,6 +7,7 @@ and CONTRIBUTING.md must name the same ruff version.
 
 from __future__ import annotations
 
+import copy
 import re
 import shutil
 import subprocess
@@ -173,35 +174,84 @@ def test_ac4_env_example_is_not_ignored():
 
 
 def test_ac5_ci_runs_lint_secret_scan_and_tests():
-    workflow = _workflow()
-    triggers = workflow.get("on") or workflow.get(True)  # YAML 1.1 reads a bare `on` as True
-    assert "pull_request" in triggers and triggers["push"]["branches"] == ["main"]
+    _check_ac5(_workflow())
+
+
+def _check_ac5(workflow: dict) -> None:
+    # Every push to main and every pull request, with no filter that could
+    # leave one out (QA-24). YAML 1.1 reads a bare `on` as True.
+    assert {key: workflow[key] for key in ("on", True) if key in workflow} == {
+        True: {"push": {"branches": ["main"]}, "pull_request": None, "workflow_dispatch": None}}
     assert workflow["permissions"] == {"contents": "read"}
+    # A newer run replaces an older one only on a pull request: every push to main is checked.
+    assert workflow["concurrency"] == {"group": "ci-${{ github.ref }}",
+                                       "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
     assert "ruff check bethmm tests tools" in _runs("lint")
     assert "shellcheck install.sh" in _runs("lint")
     assert "sha256sum -c" in _runs("secrets")
     assert re.search(r"gitleaks\S*\s+git\b", _runs("secrets"))
     checkout = next(s for s in _steps("secrets") if s.get("uses", "").startswith("actions/checkout@"))
-    assert checkout["with"]["fetch-depth"] == 0  # the whole history, not just the last commit
+    depth = checkout["with"]["fetch-depth"]
+    assert depth == 0 and type(depth) is int  # the whole history, not just the last commit (False == 0 too)
     test_job = workflow["jobs"]["test"]
     runners = {name: job["runs-on"] for name, job in workflow["jobs"].items()}
     assert runners == dict.fromkeys(runners, "ubuntu-24.04")  # AC-5 names the runner; "latest" moves
-    assert test_job["strategy"]["matrix"]["python"] == ["3.11", "3.13"]
+    # Both Pythons, each test leg on its own, with no leg added or left out (QA-25).
+    assert test_job["strategy"] == {"fail-fast": False, "matrix": {"python": ["3.11", "3.13"]}}
+    setups = [step for step in test_job["steps"] if step.get("uses", "").startswith("actions/setup-python@")]
+    assert [step["with"] for step in setups] == [{"python-version": "${{ matrix.python }}"}]
     assert "python -m pytest" in _runs("test")
     assert any(s.get("env", {}).get("QT_QPA_PLATFORM") == "offscreen" for s in test_job["steps"])
 
 
+def _triggers(workflow: dict) -> dict:
+    return workflow[True]
+
+
+def _test_strategy(workflow: dict) -> dict:
+    return workflow["jobs"]["test"]["strategy"]
+
+
+def _uses(workflow: dict, job: str, action: str) -> dict:
+    return next(step for step in workflow["jobs"][job]["steps"] if step.get("uses", "").startswith(action))
+
+
+_AC5_CHANGES = {  # each would keep CI from checking a push, a pull request or a Python
+    "push filtered by path": lambda w: _triggers(w)["push"].update({"paths-ignore": ["**"]}),
+    "pull requests filtered by path": lambda w: _triggers(w).update({"pull_request": {"paths": ["docs/**"]}}),
+    "pull requests filtered by type": lambda w: _triggers(w).update({"pull_request": {"types": ["closed"]}}),
+    "pull_request_target added": lambda w: _triggers(w).update({"pull_request_target": None}),
+    "every leg on 3.13": lambda w: _uses(w, "test", "actions/setup-python@")["with"].update(
+        {"python-version": "3.13"}),
+    "3.11 left out": lambda w: _test_strategy(w)["matrix"].update({"exclude": [{"python": "3.11"}]}),
+    "a leg added": lambda w: _test_strategy(w)["matrix"].update({"include": [{"python": "3.12"}]}),
+    "pushes to main cancelling each other": lambda w: w["concurrency"].update({"cancel-in-progress": True}),
+    "a second setup-python": lambda w: w["jobs"]["test"]["steps"].insert(
+        2, copy.deepcopy(_uses(w, "test", "actions/setup-python@"))),
+}
+
+
+@pytest.mark.parametrize("change", list(_AC5_CHANGES), ids=list(_AC5_CHANGES))
+def test_ac5_every_change_that_skips_a_trigger_or_a_python_is_caught(change):
+    workflow = _workflow()
+    _AC5_CHANGES[change](workflow)
+    with pytest.raises(AssertionError):
+        _check_ac5(workflow)
+
+
 def test_ac5_ci_actions_are_pinned_to_commits():
+    checkouts = 0
     for job in _workflow()["jobs"]:
         for step in _steps(job):
             if "uses" in step:
                 assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
                 if step["uses"].startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] is False
+                    checkouts += 1
     # The YAML reader here takes off and no for false too, but GitHub reads
-    # them as words, so the file itself must say false.
-    lines = re.findall(r"(?m)^\s*persist-credentials:.*$", WORKFLOW.read_text(encoding="utf-8"))
-    assert {line.strip() for line in lines} == {"persist-credentials: false"}
+    # them as words, so the file itself must say false, in any style.
+    values = re.findall(r"persist-credentials[\"']?\s*:\s*([^\s,}]*)", WORKFLOW.read_text(encoding="utf-8"))
+    assert values == ["false"] * checkouts
 
 
 #: What each CI job does, step by step and in order: an action, by its name, or
