@@ -5,3 +5,16 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# The dev shop's private notes (red team reports, threat model details)
+.shop/private/
+
+# Coverage output
+.coverage
+.coverage.*
+htmlcov/

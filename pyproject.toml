@@ -39,3 +39,9 @@ include = ["bethmm*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+
+# The lint rules every commit and CI run with (pyflakes: undefined names, unused
+# imports and variables, and the like). Kept explicit so that a new ruff release
+# with different defaults can't change what passes.
+[tool.ruff.lint]
+select = ["F"]

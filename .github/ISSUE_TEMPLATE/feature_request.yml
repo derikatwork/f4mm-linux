@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest something BETH Mod Manager could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem you have, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which games does it concern?
+      multiple: true
+      options:
+        - Fallout 4
+        - Skyrim Special Edition
+        - Skyrim (LE)
+        - "Fallout: New Vegas"
+        - Fallout 3
+        - Oblivion
+        - Starfield
+        - All of them

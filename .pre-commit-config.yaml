@@ -1,0 +1,34 @@
+# Checks that run on every commit. Set up once with:
+#   .venv/bin/pre-commit install
+# and run them on everything with:
+#   .venv/bin/pre-commit run --all-files
+# CI (.github/workflows/ci.yml) runs the same checks, so a commit that passes here
+# passes there.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-added-large-files
+        args: [--maxkb=500]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+  # Secret scanning needs the gitleaks program on your PATH:
+  #   Ubuntu: sudo apt install gitleaks      Fedora: sudo dnf install gitleaks
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secret scan of the staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false

@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in BETH Mod Manager doesn't work as the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The details below help us reproduce the problem.
+        **Security problem?** Please don't file it here: see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: "I installed a mod with … and expected … but the app said …"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app and pick Fallout 4
+        2. Install the mod …
+        3. Press Deploy
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Fallout 4
+        - Skyrim Special Edition
+        - Skyrim (LE)
+        - "Fallout: New Vegas"
+        - Fallout 3
+        - Oblivion
+        - Starfield
+        - Not about a game
+    validations:
+      required: true
+  - type: dropdown
+    id: lutris
+    attributes:
+      label: How is Lutris installed?
+      options:
+        - From my distribution's packages
+        - Flatpak
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Linux distribution and version
+      placeholder: "Fedora 45, Ubuntu 24.04, …"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: >-
+        The output of `git -C ~/f4mm-linux log -1 --format=%h` (change ~/f4mm-linux if
+        you downloaded the app somewhere else).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages or log
+      description: >-
+        Anything the app showed, and the end of its log (Help ▸ Open the log file, or
+        ~/.local/share/beth-mod-manager/logs/bethmm.log). Please remove anything personal.
+      render: text

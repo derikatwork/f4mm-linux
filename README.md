@@ -923,3 +923,17 @@ in a demo home folder. To make them again:
 ```bash
 QT_QPA_PLATFORM=offscreen ~/.local/share/beth-mod-manager/venv/bin/python tools/make_screenshots.py docs/screenshots
 ```
+
+## Contributing
+
+Bug reports, ideas and fixes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how
+to set up the code and run the checks, and the [Code of Conduct](CODE_OF_CONDUCT.md)
+applies to everyone taking part. To report a security problem privately, see
+[SECURITY.md](SECURITY.md). [CHANGELOG.md](CHANGELOG.md) lists what has changed.
+
+## License
+
+BETH Mod Manager is free software under the [MIT License](LICENSE). The images in this
+repository are listed, with their licenses, in [ASSETS.md](ASSETS.md). Fallout, Skyrim,
+Oblivion and Starfield are trademarks of their owners; this project isn't affiliated
+with or endorsed by them.
