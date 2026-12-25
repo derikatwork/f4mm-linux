@@ -46,7 +46,7 @@
   after purge: EXISTS; size=0
   ```
 - **Linked AC:** README "Back to vanilla" / Reference "What the app touches" — purge is meant to return things as they were; the game *folder* (Data, originals) is fully restored, but the app leaves an empty file + directory it created in the prefix. Harmless (Fallout 4 regenerates `plugins.txt`), hence Low.
-- **Status:** Open
+- **Status:** Moved to the backlog as **WI-006 Purge and names** (`.shop/backlog.md`). It is pre-existing in app code that WI-001 doesn't touch: AC-10 confirms nothing under `bethmm/` changed. It is logged in the ledger (origin `pre-existing`), per AC-9 and Gate 3's rule for pre-existing defects found elsewhere. QA agrees with the routing and will retest it in WI-006.
 
 ### QA-2: [Unicode] Mod names are not Unicode-normalized — composed vs decomposed names are distinct
 - **Severity:** Low
@@ -68,12 +68,66 @@
   ```
   (`clean_text` in `bethmm/staging.py` collapses whitespace and strips control chars but does not apply `unicodedata.normalize`.)
 - **Linked AC:** Role-card text-handling standard ("the same letter in composed and decomposed form … Check every field that is … compared or must be unique"). Rare in practice (needs deliberately different normalization), hence Low.
-- **Status:** Open
+- **Status:** Moved to the backlog as **WI-006 Purge and names** (`.shop/backlog.md`). It is pre-existing in app code that WI-001 doesn't touch, and is logged in the ledger (origin `pre-existing`), per AC-9. QA agrees with the routing and will retest it in WI-006.
 
 ### QA-3: [Security] Title withheld until fixed
 - **Severity:** Critical
 - **Route to:** Security (private)
 - **Details withheld from this report.** 1 item routed privately to Security — see `.shop/private/qa-to-security-WI-001.md`.
+- **Status:** Fixed and verified in WI-002; details private.
+
+---
+
+## Gate 3 check of WI-001's own deliverables — 2026-12-25
+
+**Build:** `shop/WI-001-shop-bootstrap` at **cf03e90**. Base: main 9727b69. Run in a clean clone at `/tmp/claude-0/s/543401070074/scratchpad/qa2/r2/wi001-clean`, so pre-commit's fixers couldn't touch the uncommitted files in `/home/user/f4mm-linux`. Gitleaks 8.30.1 is from `/tmp/claude-0/s/543401070074/scratchpad/tools/gl`. Logs are in `/tmp/claude-0/s/543401070074/scratchpad/qa2/r2/logs/` (named `r2/logs/…`).
+
+**Summary:**
+- **All 10 ACs are met**, and every command CONTRIBUTING.md shows exits 0 from a fresh clone.
+- `tests/test_repo_hygiene.py`: **16 passed**. The full suite: **1377 passed**, which is main's 1361 plus these 16, with none lost.
+- Hygiene-test mutation check: 15 of the 16 mutants were killed or blocked. The survivor gives **one new finding, QA-12 (Low)**: the test doesn't check that CI runs on Ubuntu 24.04.
+- QA-1 and QA-2 are moved to WI-006, and QA-3 is fixed and verified in WI-002.
+- **No sign-off while QA-12 is open.**
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Hygiene tests (as asked, in `/home/user/f4mm-linux`) | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 6.88s` (`r2/logs/wi001-hygiene.txt`) |
+| pre-commit, committed tree | `PATH=…/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0; `git status` clean afterwards (`r2/logs/wi001-checks.txt`) |
+| pre-commit, cf03e90 plus the 3 uncommitted files (ledger.csv, pr.md, qa-report.md), copied into a scratch clone | same | exit 0, no file changed (`r2/logs/wi001-precommit-worktree-copy.txt`) |
+| AC-2: every command CONTRIBUTING shows, from a fresh clone | `python3 -m venv .venv`; `.venv/bin/pip install -e '.[gui,dev,gui-dev]' ruff==0.17.8 pre-commit`; `.venv/bin/pre-commit install`; `ruff check bethmm tests tools`; `shellcheck install.sh`; `gitleaks git --redact .`; `pytest -q`; `pre-commit run --all-files` | exit 0 for each. `All checks passed!`; `no leaks found` (61 commits); `1377 passed, 6 warnings`. Python 3.13.18 (`r2/logs/wi001-ac2.txt`) |
+| AC-1 | `pip wheel --no-deps --no-build-isolation .` (CI-locked venv) | `beth_mod_manager-0.1.0-py3-none-any.whl`, `License-File: LICENSE`, `…dist-info/licenses/LICENSE`. LICENSE is MIT, `Copyright (c) 2026 The BETH Mod Manager contributors`. The pyproject diff is only `[tool.ruff.lint] select = ["F"]`, not the build configuration (`r2/logs/wi001-ac-misc.txt`) |
+| AC-3 | read SECURITY.md and CODE_OF_CONDUCT.md | private reporting through GitHub's Report a vulnerability; supported versions ("only the latest `main`"); what to expect (7 days, 90 days). The CoC is Contributor Covenant 2.1 with all sections and the enforcement ladder, its reporting method is real, and there are no placeholders |
+| AC-4 | `git check-ignore -v .shop/private/anything.md .env .env.local`; `git check-ignore .env.example` | the first three are ignored (`.gitignore:15/10/11`); `.env.example` exit 1, not ignored |
+| AC-5 | `actionlint 1.7.12 -shellcheck=/usr/bin/shellcheck .github/workflows/ci.yml` | exit 0, no errors (`r2/logs/wi001-actionlint.txt`). The workflow has `runs-on: ubuntu-24.04` ×3, Python 3.11 and 3.13, pinned actions, `--require-hashes`. A fresh `pip install --require-hashes -r requirements/ci.txt` worked this round (WI-002's CI-locked venv, same lock) |
+| AC-7 | read the templates | the bug form has `what-happened`, `steps`, `game`, `lutris`, `distro` and `version`; blank issues are off; there is a security contact link; the PR template has the checklist. It is a contributor-facing subset of Gate 3: the shop-internal items (QA/UX/Security sign-offs) are left out, and type check and format wait on BL-1/BL-2 |
+| AC-8 | `git ls-files` images vs ASSETS.md | 5 images (`bethmm/gui/icon.svg`, 4 screenshots), all 5 listed with source, author and license. The CHANGELOG has `## [Unreleased]` and the 0.1.0 history |
+| AC-9 | report files, ledger and backlog | qa, ux, dba and artist reports are in the work-item folder; `redteam-WI-001-1.md` is in `.shop/private/`. Every QA, UX, DBA, ART and SEC ID has a `WI-001,finding` ledger row (all `pre-existing`) and a backlog entry (SEC-3 to SEC-5 within "SEC-2 to SEC-6"). Tracked files name SEC IDs only, with no details |
+| AC-10 | `git diff --stat 9727b69 cf03e90 -- bethmm tools install.sh tests`; main's suite vs WI-001's | only `tests/test_repo_hygiene.py` (+180). main: `1361 passed`; WI-001: `1377 passed`; 0 of main's 1361 test IDs missing on WI-001; the 16 new ones are all in `test_repo_hygiene.py` (`r2/logs/wi001-ac10.txt`) |
+
+**Hygiene-test mutation check** (`r2/logs/wi001-mutations.txt`; a scratch clone, each mutant reverted after its run):
+- **Killed (14):**
+  - an image row dropped from ASSETS.md;
+  - `.shop/private/` un-ignored;
+  - an action pinned to `@v4`;
+  - the CoC contact replaced with `[INSERT CONTACT METHOD]`;
+  - the bug form's `lutris` field removed;
+  - a placeholder LICENSE holder;
+  - CI without `ruff check`, without `pytest`, without `gitleaks`, without 3.13, or without `--require-hashes`;
+  - pre-commit's ruff version drifting;
+  - CHANGELOG without `[Unreleased]`;
+  - CONTRIBUTING without `shellcheck`.
+- **Not caught by the test but blocked elsewhere (1):** an unhashed line appended to `requirements/ci.txt`. The test passes, but pip refuses it in CI: `ERROR: Hashes are required in --require-hashes mode, but they are missing from some requirements`. Not a gap.
+- **Survived (1):** `runs-on: ubuntu-24.04` changed to `ubuntu-latest`, and all 16 tests still pass. That is QA-12.
+
+### QA-12: [Repo] The hygiene test doesn't check that CI runs on Ubuntu 24.04, which AC-5 requires
+- **Severity:** Low (no effect today; it is a gap in the automated check of an AC)
+- **Route to:** Developer
+- **Stage of origin:** 2 Build (WI-001's new `tests/test_repo_hygiene.py`)
+- **Build:** cf03e90
+- **Steps to reproduce:** in a scratch clone, run `sed -i 's/ubuntu-24.04/ubuntu-latest/g' .github/workflows/ci.yml`, then `QT_QPA_PLATFORM=offscreen python -m pytest -q tests/test_repo_hygiene.py`.
+- **Expected:** a test fails. AC-5 says CI runs "on Ubuntu 24.04 for Python 3.11 and 3.13", and AC-10 says `tests/test_repo_hygiene.py` "automates AC-1 to AC-8". The Python matrix is asserted (`== ["3.11", "3.13"]`); the runner is not.
+- **Actual:** `16 passed in 0.13s`.
+- **Linked AC:** AC-5, AC-10
 - **Status:** Open
 
 ---
