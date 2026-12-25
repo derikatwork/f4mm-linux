@@ -89,6 +89,54 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     assert "gitleaks 8.19 or newer" in text
 
 
+def _gitleaks_install_block() -> str:
+    """The bracketed commands CONTRIBUTING.md gives for installing gitleaks."""
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    block = re.search(r"^\(\n(.*?sha256sum -c -.*?)^\)$", text, re.MULTILINE | re.DOTALL)
+    assert block, "the gitleaks install is no longer one bracketed block"
+    return "(\n" + block[1] + ")\n"
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("bash", "sha256sum", "tar", "install", "mktemp")),
+                    reason="needs bash and coreutils")
+@pytest.mark.parametrize("checksum_matches", [False, True])
+def test_ac2_the_gitleaks_install_stops_at_a_bad_checksum(tmp_path, checksum_matches):
+    """The documented commands, run as written, with a stand-in for the download:
+    a file that fails the checksum is never installed (SEC-15)."""
+    import hashlib
+    import io
+    import os
+    import tarfile
+
+    tarball = tmp_path / "stand-in.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tf:
+        script = b"#!/bin/sh\necho stand-in\n"
+        info = tarfile.TarInfo("gitleaks")
+        info.size, info.mode = len(script), 0o755
+        tf.addfile(info, io.BytesIO(script))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    curl = bin_dir / "curl"  # writes the stand-in where curl -O would write the download
+    curl.write_text('#!/bin/sh\nfor last; do :; done\ncp "$STAND_IN" "${last##*/}"\n', encoding="utf-8")
+    curl.chmod(0o755)
+    block = _gitleaks_install_block()
+    if checksum_matches:
+        block = re.sub(r"[0-9a-f]{64}", hashlib.sha256(tarball.read_bytes()).hexdigest(), block)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ, HOME=str(home), TMPDIR=str(tmp_path), STAND_IN=str(tarball),
+               PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    proc = subprocess.run(["bash", "-c", block], cwd=tmp_path, env=env, capture_output=True, text=True)
+    installed = home / ".local" / "bin" / "gitleaks"
+    if checksum_matches:
+        assert proc.returncode == 0, proc.stderr
+        assert installed.is_file() and os.access(installed, os.X_OK)
+    else:
+        assert proc.returncode != 0
+        assert "FAILED" in proc.stdout + proc.stderr
+        assert not installed.exists()
+
+
 def test_ac3_policies_have_real_reporting_instructions():
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     assert "Report a vulnerability" in security
@@ -139,15 +187,50 @@ def test_ac5_ci_actions_are_pinned_to_commits():
                     assert step["with"]["persist-credentials"] is False
 
 
+#: Any command that can install Python packages.
+_PACKAGE_TOOL = re.compile(r"\b(?:pip[\d.]*|pipx|uvx?|ensurepip|easy_install|poetry|pdm|conda|mamba)\b")
+#: The only lines in CI that may use one. Anything added to them could come unhashed from PyPI.
+_ALLOWED_PACKAGE_LINES = re.compile(r"python -m pip install --require-hashes -r requirements/(?:ci|lint)\.txt"
+                                    r"|python -m pip install --no-deps --no-build-isolation -e \."
+                                    r"|python -m pip check")
+#: The only actions CI may use, and the inputs each may be given (setup-python can install packages).
+_ALLOWED_ACTIONS = {"actions/checkout": {"fetch-depth", "persist-credentials"},
+                    "actions/setup-python": {"python-version"}}
+
+
+def _ci_install_problems(workflow: dict) -> list[str]:
+    """Each way CI could install a package that isn't hash-locked."""
+    problems = []
+    for scope in (workflow, *workflow["jobs"].values()):
+        shell = scope.get("defaults", {}).get("run", {}).get("shell", "bash")
+        if shell != "bash":
+            problems.append(f"default shell {shell!r}")
+    for name, job in workflow["jobs"].items():
+        for step in job["steps"]:
+            if "uses" in step:
+                action = step["uses"].split("@")[0]
+                inputs = set(step.get("with", {}))
+                if action not in _ALLOWED_ACTIONS or inputs - _ALLOWED_ACTIONS[action]:
+                    problems.append(f"{name}: {step['uses']} with {sorted(inputs)}")
+            if "run" not in step:
+                continue
+            if step.get("shell", "bash") != "bash":  # another shell's commands aren't read here
+                problems.append(f"{name}: a step run by {step['shell']!r}")
+            for line in step["run"].replace("\\\n", " ").splitlines():
+                line = line.strip()
+                if _PACKAGE_TOOL.search(line) and not _ALLOWED_PACKAGE_LINES.fullmatch(line):
+                    problems.append(f"{name}: {line}")
+    return problems
+
+
 def test_ac5_ci_installs_only_hash_locked_packages():
-    """Every pip install in CI takes its packages from a hash-locked list, and
-    the app's own install fetches nothing more (no build isolation, no deps)."""
-    installs = [line.strip() for job in _workflow()["jobs"] for line in _runs(job).splitlines()
-                if "pip install" in line]
-    assert installs
-    for line in installs:  # these forms only: anything added to a line could come unhashed from PyPI
-        assert (re.fullmatch(r"python -m pip install --require-hashes -r requirements/(ci|lint)\.txt", line)
-                or line == "python -m pip install --no-deps --no-build-isolation -e ."), line
+    """Every package CI installs comes from a hash-locked list, and the app's own
+    install fetches nothing more (no build isolation, no deps)."""
+    workflow = _workflow()
+    assert _ci_install_problems(workflow) == []
+    runs = "\n".join(_runs(job) for job in workflow["jobs"])
+    assert "python -m pip install --require-hashes -r requirements/ci.txt" in runs
+    assert "python -m pip install --no-deps --no-build-isolation -e ." in runs
     for lock in ("ci.txt", "lint.txt"):
         text = (ROOT / "requirements" / lock).read_text(encoding="utf-8")
         pins = re.findall(r"^([A-Za-z0-9_.-]+)==\S+ \\$", text, re.M)
@@ -156,6 +239,39 @@ def test_ac5_ci_installs_only_hash_locked_packages():
     ci = (ROOT / "requirements" / "ci.txt").read_text(encoding="utf-8").lower()
     for name in ("pyyaml==", "pyside6-essentials==", "shiboken6==", "pytest==", "pytest-qt==", "setuptools=="):
         assert f"\n{name}" in ci, name
+
+
+_MORE = "pytest-randomly"
+_STEPS_ROUND_THE_LOCKS = {
+    "an unlocked install": {"run": f"python -m pip install {_MORE}"},
+    "a package after a lock": {"run": f"python -m pip install --require-hashes -r requirements/ci.txt {_MORE}"},
+    "the app's flags on a package": {"run": f"python -m pip install --no-deps --no-build-isolation {_MORE}"},
+    "the app with extras": {"run": "python -m pip install --no-deps --no-build-isolation -e .[gui]"},
+    "pip3": {"run": f"pip3 install {_MORE}"},
+    "two spaces": {"run": f"python -m pip  install {_MORE}"},
+    "pip by its path": {"run": f'"$pythonLocation/bin/pip" install {_MORE}'},
+    "an option before install": {"run": f"python -m pip --no-cache-dir install {_MORE}"},
+    "uv": {"run": f"uv pip install {_MORE}"},
+    "a continued line": {"run": f"python -m pip install \\\n  {_MORE}"},
+    "another shell": {"shell": "python", "run": "import subprocess, sys\n"
+                      f"subprocess.run([sys.executable, '-m', 'p' 'ip', 'install', '{_MORE}'])"},
+    "an action that installs": {"uses": "pypa/gh-action-pip-audit@" + "0" * 40},
+    "setup-python installing": {"uses": "actions/setup-python@" + "0" * 40, "with": {"pip-install": _MORE}},
+}
+
+
+@pytest.mark.parametrize("step", list(_STEPS_ROUND_THE_LOCKS), ids=list(_STEPS_ROUND_THE_LOCKS))
+def test_ac5_every_way_round_the_locks_is_caught(step):
+    """Ways a CI step could install a package that isn't hash-locked (SEC-16)."""
+    workflow = _workflow()
+    workflow["jobs"]["test"]["steps"].insert(-1, _STEPS_ROUND_THE_LOCKS[step])
+    assert _ci_install_problems(workflow)
+
+
+def test_ac5_another_default_shell_is_caught():
+    workflow = _workflow()
+    workflow["jobs"]["test"]["defaults"] = {"run": {"shell": "python"}}
+    assert _ci_install_problems(workflow)
 
 
 def test_ac6_pre_commit_runs_the_same_checks():

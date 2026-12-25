@@ -44,3 +44,7 @@ timestamp,work_item,event,stage,severity,category,origin,count,note
 2026-12-25T03:55:06,WI-001,finding,security,Low,private,1,1,"SEC-6, the half in this item's first ci.yml (2137c79): fixed in round 1, verified by Security. Recorded at review 1's request; the SEC-6 row above is the other half"
 2026-12-25T07:19:18,WI-001,gate_fail,gate3,,,,1,"Developer's Gate 3 run: pre-commit failed on committed evidence files (DEV-1). Recorded at review 1's request"
 2026-12-25T07:42:12,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off while QA-12 was open. Recorded at review 1's request"
+2026-12-25T12:20:00,WI-001,finding,security,Low,private,6,1,SEC-14
+2026-12-25T12:20:01,WI-001,finding,security,Low,private,2,1,SEC-15
+2026-12-25T12:20:02,WI-001,finding,security,Low,private,2,1,SEC-16
+2026-12-25T12:20:12,WI-001,gate_fail,gate3,,,,3,"Security withheld its revision-2 sign-off while SEC-14 to SEC-16 were open"

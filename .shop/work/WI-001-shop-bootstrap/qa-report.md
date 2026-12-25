@@ -80,7 +80,9 @@
 
 ## Gate 3 check of WI-001's own deliverables — 2026-12-25
 
-**Build:** `shop/WI-001-shop-bootstrap` at **cf03e90**. Base: main 9727b69. Run in a clean clone at `/tmp/claude-0/s/543401070074/scratchpad/qa2/r2/wi001-clean`, so pre-commit's fixers couldn't touch the uncommitted files in `/home/user/f4mm-linux`. Gitleaks 8.30.1 is from `/tmp/claude-0/s/543401070074/scratchpad/tools/gl`. Logs are in `/tmp/claude-0/s/543401070074/scratchpad/qa2/r2/logs/` (named `r2/logs/…`).
+**Build:** `shop/WI-001-shop-bootstrap` at **cf03e90**. Base: main 9727b69. Run in a clean clone at `$QA_WORK/qa2/r2/wi001-clean`, so pre-commit's fixers couldn't touch the uncommitted files in the shop's main checkout. Gitleaks 8.30.1 is from `$QA_WORK/tools/gl`. Logs are in `$QA_WORK/qa2/r2/logs/` (named `r2/logs/…`).
+
+`$QA_WORK` was QA's scratch folder for these runs: a temporary folder outside the repository, which isn't kept. The logs this report names were not copied into the repository.
 
 **Summary:**
 - **All 10 ACs are met**, and every command CONTRIBUTING.md shows exits 0 from a fresh clone.
@@ -91,8 +93,8 @@
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Hygiene tests (as asked, in `/home/user/f4mm-linux`) | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 6.88s` (`r2/logs/wi001-hygiene.txt`) |
-| pre-commit, committed tree | `PATH=…/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0; `git status` clean afterwards (`r2/logs/wi001-checks.txt`) |
+| Hygiene tests (as asked, in the shop's main checkout) | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 6.88s` (`r2/logs/wi001-hygiene.txt`) |
+| pre-commit, committed tree | `PATH=$QA_WORK/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0; `git status` clean afterwards (`r2/logs/wi001-checks.txt`) |
 | pre-commit, cf03e90 plus the 3 uncommitted files (ledger.csv, pr.md, qa-report.md), copied into a scratch clone | same | exit 0, no file changed (`r2/logs/wi001-precommit-worktree-copy.txt`) |
 | AC-2: every command CONTRIBUTING shows, from a fresh clone | `python3 -m venv .venv`; `.venv/bin/pip install -e '.[gui,dev,gui-dev]' ruff==0.17.8 pre-commit`; `.venv/bin/pre-commit install`; `ruff check bethmm tests tools`; `shellcheck install.sh`; `gitleaks git --redact .`; `pytest -q`; `pre-commit run --all-files` | exit 0 for each. `All checks passed!`; `no leaks found` (61 commits); `1377 passed, 6 warnings`. Python 3.13.18 (`r2/logs/wi001-ac2.txt`) |
 | AC-1 | `pip wheel --no-deps --no-build-isolation .` (CI-locked venv) | `beth_mod_manager-0.1.0-py3-none-any.whl`, `License-File: LICENSE`, `…dist-info/licenses/LICENSE`. LICENSE is MIT, `Copyright (c) 2026 The BETH Mod Manager contributors`. The pyproject diff is only `[tool.ruff.lint] select = ["F"]`, not the build configuration (`r2/logs/wi001-ac-misc.txt`) |
@@ -139,7 +141,7 @@ runners = {name: job["runs-on"] for name, job in workflow["jobs"].items()}
 assert runners == dict.fromkeys(runners, "ubuntu-24.04")  # AC-5 names the runner; "latest" moves
 ```
 
-The checks were run in a clean clone (`/tmp/claude-0/s/543401070074/scratchpad/qa2/r3/wi001-clean`). Logs are in `/tmp/claude-0/s/543401070074/scratchpad/qa2/r3/logs/` (named `r3/logs/…`).
+The checks were run in a clean clone (`$QA_WORK/qa2/r3/wi001-clean`). Logs are in `$QA_WORK/qa2/r3/logs/` (named `r3/logs/…`).
 
 **QA-12: fixed and verified** (`r3/logs/wi001-qa12.txt`). Each mutant was reverted after its run.
 
@@ -154,10 +156,10 @@ The checks were run in a clean clone (`/tmp/claude-0/s/543401070074/scratchpad/q
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Hygiene tests, as asked, in `/home/user/f4mm-linux` | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 0.13s` |
-| Full suite, in `/home/user/f4mm-linux` | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q` | `1377 passed, 6 warnings in 54.63s`. That is the same count as at cf03e90; b03b94f adds an assertion, not a test |
+| Hygiene tests, as asked, in the shop's main checkout | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests/test_repo_hygiene.py` | `16 passed in 0.13s` |
+| Full suite, in the shop's main checkout | `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q` | `1377 passed, 6 warnings in 54.63s`. That is the same count as at cf03e90; b03b94f adds an assertion, not a test |
 | Hygiene mutation set, rerun | the 15 mutants from round 2 that can be run (as in `r2/logs/wi001-mutations.txt`; the `requirements/ci.txt` one needs pip) | **15 of 15 killed**, including the runner mutant that survived in round 2 |
-| pre-commit, clean clone | `PATH=…/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0, `git status` clean afterwards |
+| pre-commit, clean clone | `PATH=$QA_WORK/tools/gl:$PATH .venv/bin/pre-commit run --all-files` | all 9 hooks `Passed`, exit 0, `git status` clean afterwards |
 | gitleaks, ruff, shellcheck, actionlint | `gitleaks git --redact .`; `ruff check bethmm tests tools`; `shellcheck install.sh`; `actionlint -shellcheck=/usr/bin/shellcheck .github/workflows/ci.yml` | `no leaks found`; `All checks passed!`; exit 0; exit 0 |
 
 **Result:**
@@ -168,6 +170,8 @@ The checks were run in a clean clone (`/tmp/claude-0/s/543401070074/scratchpad/q
 - This round found nothing new.
 
 QA: zero open items in qa-report.md, full suite passing (1377 tests) — 2026-12-25
+
+*(Revision 1, on b525b76, now 547d74a. It doesn't carry over to revision 2: see "Round 3: revision 2 recheck" below.)*
 
 ---
 

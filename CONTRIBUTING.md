@@ -29,13 +29,19 @@ checked against its checksum (for x86-64 PCs; on other processors, take the matc
 file from the release page and check it against the release's checksums file):
 
 ```bash
-cd "$(mktemp -d)"
-curl -sSLfO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -
-tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
-install -D -m 755 gitleaks ~/.local/bin/gitleaks
+(
+  set -e
+  cd "$(mktemp -d)"
+  curl -sSLfO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+  echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -
+  tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+  install -D -m 755 gitleaks ~/.local/bin/gitleaks
+)
 gitleaks version     # 8.30.1; if it isn't found, log out and back in
 ```
+
+Paste the whole block at once. The brackets make it stop at the first step that fails.
+If it prints `FAILED`, the download isn't the real release, and nothing was installed.
 
 Then get the code:
 
