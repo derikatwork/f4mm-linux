@@ -11,7 +11,7 @@ Add a row here for any image you add.
 | `docs/screenshots/install-dialog.png` | README screenshot: the install dialog | As above | The BETH Mod Manager contributors | MIT (the project's license) |
 | `docs/screenshots/fomod-installer.png` | README screenshot: the FOMOD installer | As above | The BETH Mod Manager contributors | MIT (the project's license) |
 
-The screenshots show no real mods and no real user's files. Game names (Fallout,
-Skyrim, Oblivion, Starfield) and file names of the games' own plugins (for example
+The screenshots show no real mods and no real user's files. Game and publisher names (Bethesda,
+Fallout, The Elder Scrolls, Skyrim, Oblivion, Starfield) and file names of the games' own plugins (for example
 `Fallout4.esm`) are trademarks or works of their owners. They appear only to name
 the games the app works with.

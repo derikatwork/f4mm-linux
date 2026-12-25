@@ -934,6 +934,6 @@ applies to everyone taking part. To report a security problem privately, see
 ## License
 
 BETH Mod Manager is free software under the [MIT License](LICENSE). The images in this
-repository are listed, with their licenses, in [ASSETS.md](ASSETS.md). Fallout, Skyrim,
-Oblivion and Starfield are trademarks of their owners; this project isn't affiliated
-with or endorsed by them.
+repository are listed, with their licenses, in [ASSETS.md](ASSETS.md). Bethesda, Fallout,
+The Elder Scrolls, Skyrim, Oblivion and Starfield are trademarks of their owners; this
+project isn't affiliated with or endorsed by them.
