@@ -1,0 +1,32 @@
+timestamp,work_item,event,stage,severity,category,origin,count,note
+2026-12-25T03:31:00,WI-001,gate_pass,gate1,,,,0,scope set unattended; 5 assumptions for the owner in intake.md
+2026-12-25T03:38:00,WI-001,gate_pass,gate2,,,,0,design approved by assumption; see design.md
+2026-12-25T03:41:12,WI-001,finding,review,Medium,no-backup,pre-existing,1,DBA-1 (DBA baseline)
+2026-12-25T03:41:12,WI-001,finding,review,Low,unbounded-growth,pre-existing,1,DBA-2 (DBA baseline)
+2026-12-25T03:41:12,WI-001,finding,review,Low,missing-constraint,pre-existing,1,DBA-3 (DBA baseline)
+2026-12-25T03:45:10,WI-001,finding,ux,Medium,contrast,pre-existing,1,UX-1
+2026-12-25T03:45:10,WI-001,finding,ux,Low,contrast,pre-existing,1,UX-2
+2026-12-25T03:45:10,WI-001,finding,ux,Medium,error-state,pre-existing,1,UX-3
+2026-12-25T03:45:10,WI-001,finding,ux,Low,truncated-text,pre-existing,1,UX-4
+2026-12-25T03:45:10,WI-001,finding,ux,Low,empty-state,pre-existing,1,UX-5
+2026-12-25T03:45:10,WI-001,finding,ux,Low,accessible-name,pre-existing,1,UX-6
+2026-12-25T03:45:10,WI-001,finding,ux,Low,responsive,pre-existing,1,UX-7
+2026-12-25T03:45:10,WI-001,first_pass,ux,,,,7,baseline review of main (Designer)
+2026-12-25T03:45:10,WI-001,finding,review,Low,unoptimized-asset,pre-existing,1,ART-1
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-license,pre-existing,1,REPO-1 public repo with no license
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-ci,pre-existing,1,REPO-2 no CI or pre-commit checks
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-security-policy,pre-existing,1,REPO-3 no private vulnerability reporting route
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-asset-record,pre-existing,1,REPO-4 no record of image sources and licenses
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-type-check,pre-existing,1,REPO-5 no type checker; mypy reports 166 errors
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-formatter,pre-existing,1,REPO-6 no formatter; 54 of 58 files differ from ruff format
+2026-12-25T03:55:00,WI-001,finding,security,Critical,private,pre-existing,1,SEC-1
+2026-12-25T03:55:01,WI-001,finding,security,Medium,private,pre-existing,1,SEC-2
+2026-12-25T03:55:02,WI-001,finding,security,Low,private,pre-existing,1,SEC-3
+2026-12-25T03:55:03,WI-001,finding,security,Low,private,pre-existing,1,SEC-4
+2026-12-25T03:55:04,WI-001,finding,security,Low,private,pre-existing,1,SEC-5
+2026-12-25T03:55:05,WI-001,finding,security,Low,private,pre-existing,1,SEC-6
+2026-12-25T03:55:10,WI-001,first_pass,security,,,,6,baseline review of main
+2026-12-25T03:50:00,WI-001,finding,qa,Critical,private,pre-existing,1,QA-3 (to Security)
+2026-12-25T03:50:01,WI-001,finding,qa,Low,purge-residue,pre-existing,1,QA-1 purge leaves empty plugins.txt and created dir
+2026-12-25T03:50:02,WI-001,finding,qa,Low,unicode-normalization,pre-existing,1,QA-2 mod names not NFC/NFD normalized
+2026-12-25T03:50:03,WI-001,first_pass,qa,,,,3,baseline review of main

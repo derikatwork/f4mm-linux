@@ -1,0 +1,28 @@
+{
+ "mode": "nomods",
+ "status": "$TMPDIR/ux2-nomods-2xzy64ih/Games/fallout-4/drive_c/GOG Games/Fallout 4 GOTY  \u00b7  0 mod(s), 0 enabled  \u00b7  0 symlink(s) deployed",
+ "actions_enabled": {
+  "act_install": true,
+  "act_deploy": true,
+  "act_purge": true,
+  "act_verify": true,
+  "act_uninstall": false
+ },
+ "tab_order": [
+  "QComboBox:",
+  "QTabBar:",
+  "ModTable:",
+  "QTabBar:",
+  "QTreeWidget:",
+  "QTabBar:",
+  "QPlainTextEdit:",
+  "QComboBox:",
+  "QTabBar:",
+  "ModTable:",
+  "QTabBar:",
+  "QTreeWidget:",
+  "QTabBar:",
+  "QPlainTextEdit:",
+  "QComboBox:"
+ ]
+}

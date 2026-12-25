@@ -1,0 +1,16 @@
+{
+ "mode": "damaged",
+ "status": "$TMPDIR/ux2-damaged-hd866qn7/Games/fallout-4/drive_c/GOG Games/Fallout 4 GOTY  \u00b7  0 mod(s), 0 enabled  \u00b7  0 symlink(s) deployed",
+ "actions_enabled": {
+  "act_install": true,
+  "act_deploy": true,
+  "act_purge": true,
+  "act_verify": true,
+  "act_uninstall": false
+ },
+ "after_deploy_told": [
+  "(\"Couldn't do that\", '$TMPDIR/ux2-damaged-hd866qn7/.local/share/beth-mod-manager/manifest.db is not a readable manifest: file is not a database')"
+ ],
+ "asked": [],
+ "messages_tail": " manifest: file is not a database\n03:43:29  ! could not read the load order: $TMPDIR/ux2-damaged-hd866qn7/.local/share/beth-mod-manager/manifest.db is not a readable manifest: file is not a database\n03:43:30  ! $TMPDIR/ux2-damaged-hd866qn7/.local/share/beth-mod-manager/manifest.db is not a readable manifest: file is not a database\n03:43:30  ! could not read the mod list: $TMPDIR/ux2-damaged-hd866qn7/.local/share/beth-mod-manager/manifest.db is not a readable manifest: file is not a database\n03:43:30  ! could not read the load order: $TMPDIR/ux2-damaged-hd866qn7/.local/share/beth-mod-manager/manifest.db is not a readable manifest: file is not a database"
+}

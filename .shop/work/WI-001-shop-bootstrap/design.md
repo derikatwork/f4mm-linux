@@ -1,0 +1,120 @@
+# WI-001 design
+
+WI-001 adds no app feature. It adds repository files, checks and the baseline review,
+so most of the app-design sections below are "none".
+
+## User flows
+- **Contributor:**
+  1. reads CONTRIBUTING.md and installs the system packages;
+  2. creates the venv and runs `pre-commit install`;
+  3. makes a change, and the hooks run on each commit;
+  4. opens a PR, which pre-fills the checklist;
+  5. CI runs lint, the secret scan and the tests.
+  - Where it can go wrong: gitleaks isn't installed. The pre-commit hook then fails with "Executable `gitleaks` not found", and CONTRIBUTING.md names the package for each distro.
+- **Security researcher:** reads SECURITY.md and uses Security tab → Report a vulnerability. The issue chooser also links to that form, so nobody has to file a public issue first.
+- **Bug reporter:** opens New issue and gets the bug form. It asks for the game, the Lutris type, the distro, the app version, steps and the log, all with plain-language hints.
+
+## Wireframes (one per screen; states: empty, loading, error, success)
+None: no app screens change. The GitHub forms are laid out by GitHub. Their field order, top to bottom: what happened → steps → game → Lutris → distro → version → log.
+
+## Screen text (exact copy for every state, button and error)
+| Screen or error | State | Exact text |
+| --- | --- | --- |
+| Issue chooser | contact link | "Report a security problem privately" / "Please don't open a public issue for security problems. See SECURITY.md." |
+| Bug form | intro | "Thanks for reporting! The details below help us reproduce the problem. **Security problem?** Please don't file it here: see SECURITY.md." |
+| Pre-commit | gitleaks missing | pre-commit's own message, "Executable `gitleaks` not found"; CONTRIBUTING.md gives the install command |
+
+## Text-handling rules (fields that are searched, sorted, compared or unique)
+None: this item adds no app input fields.
+
+## Design tokens
+None changed. The app keeps the Qt Fusion palette it already uses; the Designer's baseline review records what it is today.
+
+## Architecture and API (Developer)
+- **CI** (`.github/workflows/ci.yml`) has three independent jobs on `ubuntu-24.04`, the same Ubuntu release as the shop's verification environment:
+  - `lint`: ruff 0.17.8, pinned, plus shellcheck;
+  - `secrets`: gitleaks 8.30.1, downloaded from its release and checked against its SHA-256, scanning the full history (`fetch-depth: 0`);
+  - `test`: a matrix of Python 3.11 (the oldest supported) and 3.13. It installs 7zip, libarchive-tools and the Qt runtime libraries from apt, installs the app with `pip install -e '.[gui,dev,gui-dev]'` as CONTRIBUTING.md does, and runs pytest offscreen.
+- **CI security:**
+  - `permissions: contents: read`;
+  - every action pinned to a full commit SHA with the tag in a comment;
+  - `persist-credentials: false`;
+  - no `pull_request_target`, and no untrusted `${{ }}` expressions inside `run:`.
+- **Pre-commit:** the pre-commit-hooks basics, ruff-check 0.17.8 and shellcheck-py 0.11.0.1. gitleaks runs as a `system` hook, because its upstream Go hook would make every contributor download a Go toolchain.
+- **`[tool.ruff.lint] select = ["F"]`** in pyproject.toml. Ruff 0.17's built-in defaults report 133 issues on main, against 0 with the pyflakes rules the project has always used. Pinning the rule set keeps "what passes" from changing with a ruff upgrade. Widening the rules is a backlog item.
+- **License metadata:** no `license =` field is added to pyproject.toml.
+  - setuptools already puts LICENSE into the wheel (verified: `License-File: LICENSE`).
+  - The other two ways each carry a build risk for users:
+    - the old table form is deprecated and due to become an error in setuptools;
+    - the new SPDX string needs setuptools ≥ 77, and older pips may not read its metadata.
+  - Rule 0: the lower-risk choice is not to touch the build.
+- **`tests/test_repo_hygiene.py`** automates AC-1 to AC-8. It also stops drift: CI, pre-commit and CONTRIBUTING.md must name the same ruff version, and every image in the repo must appear in ASSETS.md.
+
+## New dependencies (need · maintenance · license)
+All are dev and CI tools. Nothing is added to what users install.
+
+| Tool | Need | Maintenance | License |
+| --- | --- | --- | --- |
+| ruff 0.17.8 | lint, already used by hand | Astral, frequent releases | MIT |
+| pre-commit | runs the checks on commit | active | MIT |
+| pre-commit-hooks v6.0.0 | whitespace, YAML/TOML, merge-conflict and big-file checks | active | MIT |
+| shellcheck-py v0.11.0.1 | shellcheck for pre-commit | active | MIT (wrapper); ShellCheck is GPL-3.0, run as a tool and not linked or shipped |
+| gitleaks 8.30.1 | secret scan | active | MIT |
+| actions/checkout v7.0.1, actions/setup-python v7.1.0 | CI | GitHub | MIT |
+| uv (contributor's machine only) | regenerates the hash-locked `requirements/*.txt`; CI doesn't use it | Astral, active | MIT or Apache-2.0 |
+
+**CI's Python packages** are locked with hashes in `requirements/ci.txt`: PyYAML 6.0.5 (MIT), PySide6-Essentials and shiboken6 6.12.1 (LGPL-3.0, used as a library, not shipped), pytest 9.2.0 (MIT), pytest-qt 4.5.0 (MIT), setuptools 84.2.1 (MIT) and their dependencies. `requirements/lint.txt` locks ruff 0.17.8. These are the versions the suite was run with; users' installs are unchanged (`install.sh` is WI-004's).
+
+## Data model (DBA): tables, constraints, indexes, ER sketch
+No change. The DBA's baseline review of the existing manifest (schema v3) is in `dba-review.md`.
+
+## Migration and rollback plan
+None: no schema change. Rolling back WI-001 means reverting its commit; nothing in it changes app behaviour.
+
+## Threat model summary (Security; details in .shop/private/)
+- **What it protects:** the user's game folder, Wine prefix and home folder; the integrity of the manifest; and the promise that the app never changes or deletes a file it didn't create.
+- **Main trust boundary:** mod archives from public sites, with their names, links, FOMOD XML and plugin headers. Lutris configs and file names in the game folder are a second one.
+- **Highest-risk paths:** extraction (path escape, links, archive bombs), deploy/purge/repair (deleting or overwriting the wrong file, races), subprocess calls (7z, bsdtar, wine, flatpak), and text from mods shown in the terminal and the GUI.
+- **Already built in:**
+  - checks on the archive listing before extraction, links in archives removed, and a free-space check;
+  - manifest-recorded placement with a crash journal;
+  - plain-text GUI labels, and control characters made visible in the terminal;
+  - a size limit on XML.
+- **CI-specific mitigations (this item):** read-only token, SHA-pinned actions, no credentials kept after checkout, and a checksum-verified tool download.
+- **Independent red team's summary (round 1, main 9727b69):**
+  - **Trust levels:**
+    - Mod archives from public sites are untrusted: their file names, links, sizes, FOMOD XML and plugin headers.
+    - Lutris configs and game-folder names are semi-trusted.
+    - The app's own records belong to the same user and are trusted, but the app must stop safely if they are damaged.
+  - **Assets:** the user's files outside the game and app folders, the game's original files, the user's lines in `plugins.txt`, the app's records, free disk space, and the honesty of what the user is shown.
+  - **Requirements:**
+    - Only regular files are extracted, and nothing follows a link the archive created.
+    - Extraction size and file count are bounded, and only zip, 7z and rar are accepted.
+    - FOMOD parsing is bounded and never resolves entities.
+    - Every query is parameterised, and no shell is used.
+    - Text from archives is escaped before it reaches the terminal, the log or the GUI.
+    - Deploy removes only links it recorded and only moves originals to backups.
+    - Deleting is limited to the app's own folders.
+  - **Accepted by design:** mods are code. DLL and script-extender plugins run inside Wine with the user's full rights, which no mod manager can prevent.
+  - **CI:** a read-only token and pinned actions. Installs still need a hash-locked lock file.
+  - **Result:** 6 findings, details private: 1 Critical, 1 Medium, 4 Low. All are pre-existing and none is in this item's files. They are scheduled as WI-002 onward in `.shop/backlog.md`.
+
+## Test plan (QA)
+| AC | Test type | Test data | Expected result |
+| --- | --- | --- | --- |
+| AC-1 | unit + build | LICENSE; `pip wheel .` | MIT text; wheel lists `License-File: LICENSE` (`test_ac1_license_is_the_full_mit_text`) |
+| AC-2 | unit + manual | CONTRIBUTING.md | every check command listed; each run on the branch exits 0 (`test_ac2_*`) |
+| AC-3 | unit | SECURITY.md, CODE_OF_CONDUCT.md | reporting route present; no placeholder (`test_ac3_*`) |
+| AC-4 | integration (git) | `.shop/private/x`, `.env`, `.env.local`, `.coverage`, `.env.example` | first four ignored, `.env.example` not (`test_ac4_*`) |
+| AC-5 | unit + actionlint + local run | ci.yml | jobs, pins, permissions and hash-locked installs as designed (`test_ac5_*`); actionlint 0 errors; each step's command passes locally on Ubuntu 24.04 with Python 3.11 and 3.13 |
+| AC-6 | tool run | whole tree | `pre-commit run --all-files` all Passed (`test_ac6_*` checks the config) |
+| AC-7 | unit | templates | fields present; YAML valid (`test_ac7_*`) |
+| AC-8 | unit + git | CHANGELOG.md, ASSETS.md | Keep a Changelog layout; every image listed (`test_ac8_*`) |
+| AC-9 | inspection | `.shop/` | five role reviews present; ledger rows for every finding; nothing private outside `.shop/private/` (secret scan and grep) |
+| AC-10 | regression | full suite | every main test passes; `git diff main --stat` touches no app code |
+
+## Assets (Artist): asset · source · license
+No new assets. Existing ones are recorded in ASSETS.md: the icon is an original SVG, and the four screenshots come from the app via `tools/make_screenshots.py` with invented data. All are MIT. The Artist's baseline review is in `artist-review.md`.
+
+## Assumptions for the owner to confirm
+See intake.md. Added at design time: no `license =` field in pyproject.toml, for the build-risk reason above.
