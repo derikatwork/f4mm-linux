@@ -1,7 +1,7 @@
 """DBA check: how fast the manifest's journal grows with ordinary use."""
 import os, sqlite3, sys, tempfile, zipfile
 from pathlib import Path
-ROOT = Path("/home/user/f4mm-linux")
+ROOT = Path(__file__).resolve().parents[4]  # the clone this script is in
 home = Path(tempfile.mkdtemp(prefix="dba-home-", dir=os.environ.get("TMPDIR", "/tmp")))
 for v in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "BETHMM_CONFIG_DIR", "BETHMM_DATA_DIR"):
     os.environ.pop(v, None)

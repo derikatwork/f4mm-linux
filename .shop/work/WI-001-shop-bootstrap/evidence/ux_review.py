@@ -1,7 +1,7 @@
 """Designer review: the running GUI in its states, keyboard focus, contrast, zoom."""
 import os, sys, tempfile, zipfile, json
 from pathlib import Path
-ROOT = Path("/home/user/f4mm-linux")
+ROOT = Path(__file__).resolve().parents[4]  # the clone this script is in
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 mode = sys.argv[2] if len(sys.argv) > 2 else "normal"
 home = Path(tempfile.mkdtemp(prefix=f"ux-{mode}-", dir=str(OUT.parent)))

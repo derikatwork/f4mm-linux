@@ -1,6 +1,8 @@
 import os, sys, tempfile, json
 from pathlib import Path
-ROOT = Path("/home/user/f4mm-linux"); OUT = Path(sys.argv[1]); mode = sys.argv[2]
+ROOT = Path(__file__).resolve().parents[4]  # the clone this script is in
+OUT = Path(sys.argv[1])
+mode = sys.argv[2]
 home = Path(tempfile.mkdtemp(prefix=f"ux2-{mode}-", dir=str(OUT.parent)))
 for v in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "BETHMM_CONFIG_DIR", "BETHMM_DATA_DIR"):
     os.environ.pop(v, None)
@@ -8,7 +10,7 @@ os.environ.update(HOME=str(home), USER="player"); (home / "Downloads").mkdir(); 
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPlainTextEdit
 from PySide6.QtTest import QTest
 app = QApplication([]); app.setStyle("Fusion"); app.setFont(QFont("Inter", 10))
 from bethmm.cli import main as bethmm
@@ -42,7 +44,8 @@ if mode == "damaged":
     w.deploy(); wait(800)
     while w.busy: wait(100)
     info["after_deploy_told"] = told[:]; info["asked"] = asked[:]
-    info["messages_tail"] = w.findChild(type(w.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPlainTextEdit"]).QPlainTextEdit)[0]) if w.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPlainTextEdit"]).QPlainTextEdit) else object).toPlainText()[-800:] if w.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPlainTextEdit"]).QPlainTextEdit) else "no QPlainTextEdit"
+    log = w.findChild(QPlainTextEdit)
+    info["messages_tail"] = log.toPlainText()[-800:] if log else "no QPlainTextEdit"
 if mode == "nomods":
     w.grab().save(str(OUT / "nomods-mods.png"))
     # real Tab order from the game combo
