@@ -198,30 +198,56 @@ def test_ac5_ci_actions_are_pinned_to_commits():
                 assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
                 if step["uses"].startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] is False
+    # The YAML reader here takes off and no for false too, but GitHub reads
+    # them as words, so the file itself must say false.
+    lines = re.findall(r"(?m)^\s*persist-credentials:.*$", WORKFLOW.read_text(encoding="utf-8"))
+    assert {line.strip() for line in lines} == {"persist-credentials: false"}
 
 
-#: Every command CI runs, word for word (continued lines joined). A list of
-#: install commands to refuse missed pip3, pip by its path and options before
+#: What each CI job does, step by step and in order: an action, by its name, or
+#: a step's commands, word for word (continued lines joined). A list of install
+#: commands to refuse missed pip3, pip by its path and options before
 #: "install" (SEC-16), then pip's own environment variables (QA-19), so CI may
-#: now do only what is listed here: a new command needs a line here too.
-_CI_RUN_LINES = {
-    "python -m pip install --require-hashes -r requirements/lint.txt",
-    "ruff check bethmm tests tools",
-    "shellcheck install.sh",
-    'cd "$RUNNER_TEMP"',
-    'curl -sSLf -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/'
-    'gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"',
-    'echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -',
-    "tar -xzf gitleaks.tar.gz gitleaks",
-    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner .',
-    "sudo apt-get update",
-    "sudo apt-get install -y --no-install-recommends 7zip libarchive-tools libegl1 libgl1 libxkbcommon0 "
-    "libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 libglib2.0-0t64",
-    "python -m pip install --require-hashes -r requirements/ci.txt",
-    "python -m pip install --no-deps --no-build-isolation -e .",
-    "python -m pip check",
-    "python -m pytest -q",
+#: do only what is listed here, and a new command needs a line here too. The
+#: order counts (QA-23): a checksum checked after the file has run, or a second
+#: download after the check, would still be lines from this list.
+_CI_JOBS = {
+    "lint": [
+        "actions/checkout",
+        "actions/setup-python",
+        ["python -m pip install --require-hashes -r requirements/lint.txt"],
+        ["ruff check bethmm tests tools"],
+        ["shellcheck install.sh"],
+    ],
+    "secrets": [
+        "actions/checkout",
+        [
+            'cd "$RUNNER_TEMP"',
+            'curl -sSLf -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/'
+            'gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"',
+            'echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -',
+            "tar -xzf gitleaks.tar.gz gitleaks",
+        ],
+        ['"$RUNNER_TEMP/gitleaks" git --redact --no-banner .'],
+    ],
+    "test": [
+        "actions/checkout",
+        "actions/setup-python",
+        [
+            "sudo apt-get update",
+            "sudo apt-get install -y --no-install-recommends 7zip libarchive-tools libegl1 libgl1 libxkbcommon0 "
+            "libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 libglib2.0-0t64",
+        ],
+        [
+            "python -m pip install --require-hashes -r requirements/ci.txt",
+            "python -m pip install --no-deps --no-build-isolation -e .",
+            "python -m pip check",
+        ],
+        ["python -m pytest -q"],
+    ],
 }
+#: Each line CI may run, wherever it is.
+_CI_RUN_LINES = {line for steps in _CI_JOBS.values() for step in steps if isinstance(step, list) for line in step}
 #: The only environment variables CI sets, where it sets each, and what each may
 #: hold. pip, uv and Python read their own, and the secret scan runs whatever
 #: the gitleaks values download, so a step can't point them elsewhere (QA-20).
@@ -270,11 +296,22 @@ def _ci_install_problems(workflow: dict) -> list[str]:
                 continue
             if step.get("shell", "bash") != "bash":  # another shell's commands aren't read here
                 problems.append(f"{name}: a step run by {step['shell']!r}")
-            for line in re.sub(r"[ \t]*\\\n[ \t]*", " ", step["run"]).split("\n"):
-                line = line.strip(" \t")  # only what bash drops too: strip() would drop a no-break space
-                if line and line not in _CI_RUN_LINES:
-                    problems.append(f"{name}: runs {line!r}")
+            problems += [f"{name}: runs {line!r}" for line in _run_lines(step["run"]) if line not in _CI_RUN_LINES]
     return problems
+
+
+def _run_lines(run: str) -> list[str]:
+    """A step's commands as bash reads them: continued lines joined, and only
+    spaces and tabs dropped (strip() would also drop a no-break space)."""
+    lines = (line.strip(" \t") for line in re.sub(r"[ \t]*\\\n[ \t]*", " ", run).split("\n"))
+    return [line for line in lines if line]
+
+
+def _ci_outline(workflow: dict) -> dict:
+    """Each job's steps in order: an action's name, or a step's commands."""
+    return {name: [step["uses"].split("@")[0] if "uses" in step else _run_lines(step.get("run", ""))
+                   for step in job.get("steps", [])]
+            for name, job in workflow["jobs"].items()}
 
 
 def _other_workflows(folder: Path) -> list[str]:
@@ -294,6 +331,49 @@ def test_ac5_ci_is_plain_ascii():
     """A character a reviewer can't see, such as a no-break space, can't hide in ci.yml (SEC-17)."""
     text = WORKFLOW.read_text(encoding="utf-8")
     assert [c for c in text if not (c == "\n" or " " <= c <= "~")] == []
+
+
+def test_ac5_ci_does_what_the_test_lists_in_that_order():
+    assert _ci_outline(_workflow()) == _CI_JOBS
+
+
+def _move(workflow: dict, line: str, to_job: str, to_step: int, at: int | None = None) -> None:
+    """Move the first command that contains line to another place in CI."""
+    for job in workflow["jobs"].values():
+        for step in job["steps"]:
+            lines = _run_lines(step.get("run", ""))
+            found = [i for i, text in enumerate(lines) if line in text]
+            if found:
+                text = lines.pop(found[0])
+                step["run"] = "\n".join(lines)
+                target = workflow["jobs"][to_job]["steps"][to_step]
+                into = _run_lines(target["run"])
+                into.insert(len(into) if at is None else at, text)
+                target["run"] = "\n".join(into)
+                return
+    raise AssertionError(line)
+
+
+_ORDER_CHANGES = {
+    "the checksum checked after the scan": lambda w: _move(w, "sha256sum -c -", "secrets", 2),
+    "the scan before the checksum": lambda w: _move(w, "gitleaks\" git", "secrets", 1, 2),
+    "a second download after the checksum": lambda w: _step(w, "secrets", "curl").update(
+        run=_step(w, "secrets", "curl")["run"].replace("tar -xzf", 'curl -sSLf -o gitleaks.tar.gz "https://github.com/'
+            'gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"\n'
+            "tar -xzf")),
+    "the app installed before its locked tools": lambda w: _move(w, "--no-deps", "test", 3, 0),
+    "a line moved to another job": lambda w: _move(w, "pip check", "lint", 2),
+    "two steps swapped": lambda w: w["jobs"]["lint"]["steps"].reverse(),
+}
+
+
+@pytest.mark.parametrize("change", list(_ORDER_CHANGES), ids=list(_ORDER_CHANGES))
+def test_ac5_every_change_of_order_is_caught(change):
+    """Each change keeps CI to lines the test allows, so only the order shows it (QA-23)."""
+    workflow = _workflow()
+    _ORDER_CHANGES[change](workflow)
+    assert _ci_install_problems(workflow) == []
+    assert _ci_outline(workflow) != _CI_JOBS
 
 
 def test_ac5_ci_installs_only_hash_locked_packages():
