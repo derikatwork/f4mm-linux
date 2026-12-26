@@ -71,6 +71,7 @@ These are the same checks CI runs on every pull request
 shellcheck install.sh                                            # shell lint
 gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
   "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git  # secret scan of every commit
+(cd .git && git cat-file --batch-all-objects --batch | gitleaks stdin --redact --ignore-gitleaks-allow)  # and of every object
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q          # the full test suite
 .venv/bin/pre-commit run --all-files                             # all of the commit checks at once
 ```

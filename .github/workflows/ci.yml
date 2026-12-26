@@ -63,6 +63,15 @@ jobs:
         run: |
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git \
             "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git
+      - name: Scan every object (each version of each file, and every message)
+        # The scan above reads commits' changes; this reads everything the history
+        # holds, as stored: commit and tag messages, and files no commit changes.
+        # It runs in .git, as gitleaks takes rules from the folder it runs in, and
+        # pipefail makes a failed git cat-file fail the step, not scan nothing.
+        run: |
+          set -o pipefail
+          cd .git
+          git cat-file --batch-all-objects --batch | "$RUNNER_TEMP/gitleaks" stdin --redact --no-banner --ignore-gitleaks-allow
 
   test:
     name: Tests (Python ${{ matrix.python }})

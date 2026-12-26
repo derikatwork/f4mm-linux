@@ -75,6 +75,7 @@ def test_ac2_contributing_shows_the_ci_checks():
         "ruff check bethmm tests tools",
         "shellcheck install.sh",
         _CI_SECRET_SCAN.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", ""),
+        "(cd .git && " + _CI_OBJECT_SCAN.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "") + ")",
         "QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q",
         "pre-commit run --all-files",
     ):
@@ -280,7 +281,9 @@ def test_ac5_ci_actions_are_pinned_to_commits():
 #: do only what is listed here, and a new command needs a line here too. The
 #: order counts (QA-23): a checksum checked after the file has run, or a second
 #: download after the check, would still be lines from this list.
-#: CI's secret scan, which CONTRIBUTING.md shows too (without the banner, and with gitleaks on PATH).
+#: CI's secret scans, which CONTRIBUTING.md shows too (without the banner, and with gitleaks on PATH): of
+#: every commit's changes, and of every object the history holds (QA-26, SEC-21).
+_CI_OBJECT_SCAN = 'git cat-file --batch-all-objects --batch | "$RUNNER_TEMP/gitleaks" stdin --redact --no-banner --ignore-gitleaks-allow'
 _CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git'
 
 _CI_JOBS = {
@@ -301,6 +304,7 @@ _CI_JOBS = {
             "tar -xzf gitleaks.tar.gz gitleaks",
         ],
         [_CI_SECRET_SCAN],
+        ["set -o pipefail", "cd .git", _CI_OBJECT_SCAN],
     ],
     "test": [
         "actions/checkout",
@@ -557,16 +561,13 @@ def test_ac6_pre_commit_runs_the_same_checks():
 
 
 @needs_git
-def test_ac6_no_attributes_hide_changes_from_the_hook_s_secret_scan():
-    """The hook's scan reads the staged changes as git diff shows them, which
-    is as "Binary files differ" for a file whose attributes unset or change
-    its diff, mark it binary, or name a macro that can stand for either. CI's
-    scan reads them as text (--text), but the hook can't (SEC-21)."""
+def test_ac6_no_attribute_files_change_what_git_shows_or_stores():
+    """A .gitattributes file can make git show a file's changes as "Binary
+    files differ", which the hook's scan of the staged diff then doesn't read,
+    or send a file's content to Git LFS, out of the history, where no scan
+    sees it (QA-26, SEC-21). The project needs none, so none is allowed."""
     listed = _git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
-    found = [f"{path}: {line}" for path in listed if path.rsplit("/", 1)[-1].lower() == ".gitattributes"
-             for line in (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
-             if re.search(r"diff|binary|\[attr\]", line, re.IGNORECASE)]
-    assert found == []
+    assert [path for path in listed if path.rsplit("/", 1)[-1].lower() == ".gitattributes"] == []
 
 
 def test_ac7_templates_ask_for_what_a_bug_report_needs():
