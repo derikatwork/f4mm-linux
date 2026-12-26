@@ -74,8 +74,6 @@ def test_ac2_contributing_shows_the_ci_checks():
     for command in (
         "ruff check bethmm tests tools",
         "shellcheck install.sh",
-        _CI_SECRET_SCAN.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", ""),
-        "(cd .git && " + _CI_OBJECT_SCAN.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "") + ")",
         "QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q",
         "pre-commit run --all-files",
     ):
@@ -102,6 +100,20 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
     assert f'echo "{digest}  gitleaks_{version}_linux_x64.tar.gz" | sha256sum -c -' in text
     assert "gitleaks 8.19.1 or newer" in text
+
+
+def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
+    """CONTRIBUTING.md gives CI's secret checks as one block, line for line,
+    with gitleaks on PATH and without the banner, so it can't leave one out
+    or run one differently (QA-33)."""
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    block = re.findall(r"^\(\nset -e\nRUNNER_TEMP=\$\(mktemp -d\)\n(.*?)^\)$", text, re.MULTILINE | re.DOTALL)
+    assert len(block) == 1, "the secret checks are no longer one bracketed block"
+    in_ci = [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
+             for step in _steps("secrets")[2:] for line in _run_lines(step["run"])]
+    assert _run_lines(block[0]) == in_ci
+    assert in_ci == [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
+                     for line in [_CI_SECRET_SCAN, *_CI_OBJECT_SCAN, *_CI_LFS_CHECK]]
 
 
 def _gitleaks_install_block() -> str:
@@ -281,9 +293,9 @@ def test_ac5_ci_actions_are_pinned_to_commits():
 #: do only what is listed here, and a new command needs a line here too. The
 #: order counts (QA-23): a checksum checked after the file has run, or a second
 #: download after the check, would still be lines from this list.
-#: CI's secret scans, which CONTRIBUTING.md shows too (without the banner, and with gitleaks on PATH): of
-#: every commit's changes, and of every object the history holds (QA-26, SEC-21). And the check
-#: that no file is kept in Git LFS, out of the history, where neither scan sees it (SEC-21).
+#: CI's secret checks, which CONTRIBUTING.md shows too (QA-33): the scans of every commit's changes,
+#: and of every object the history holds, each as one file that gitleaks reads whole (QA-26, SEC-21,
+#: QA-28), and the check that no file is kept in Git LFS, where neither scan sees it (SEC-21).
 _CI_LFS_CHECK = [
     'git --no-replace-objects cat-file --batch-all-objects --batch-check=\'%(objecttype) %(objectsize) %(objectname)\' > "$RUNNER_TEMP/sizes"',
     'awk \'$1 == "blob" && $2 < 1024 { print $3 }\' "$RUNNER_TEMP/sizes" > "$RUNNER_TEMP/small"',
@@ -291,7 +303,14 @@ _CI_LFS_CHECK = [
     'found=$(grep -a -c -E \'git-media|hawser|git-lfs\' "$RUNNER_TEMP/small-blobs") || [ "$?" = 1 ]',
     'test "$found" = 0 || { echo "::error::$found line(s) in files under 1024 bytes name Git LFS: a file may be kept in LFS, out of the history"; exit 1; }',
 ]
-_CI_OBJECT_SCAN = 'git cat-file --batch-all-objects --batch | "$RUNNER_TEMP/gitleaks" stdin --redact --no-banner --ignore-gitleaks-allow'
+_CI_OBJECT_SCAN = [
+    'git --no-replace-objects cat-file --batch-all-objects --batch-check=\'%(objectname) %(objecttype)\' > "$RUNNER_TEMP/all"',
+    'git init -q "$RUNNER_TEMP/objects"',
+    'while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"',
+    'git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f',
+    'git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects',
+    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text" "$RUNNER_TEMP/objects/.git"',
+]
 _CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git'
 
 _CI_JOBS = {
@@ -312,7 +331,7 @@ _CI_JOBS = {
             "tar -xzf gitleaks.tar.gz gitleaks",
         ],
         [_CI_SECRET_SCAN],
-        ["set -o pipefail", "cd .git", _CI_OBJECT_SCAN],
+        _CI_OBJECT_SCAN,
         _CI_LFS_CHECK,
     ],
     "test": [
