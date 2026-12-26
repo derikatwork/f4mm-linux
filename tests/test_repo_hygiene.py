@@ -70,11 +70,11 @@ def test_ac1_license_is_the_full_mit_text():
 
 
 def test_ac2_contributing_shows_the_ci_checks():
-    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    text = re.sub(r"[ \t]*\\\n[ \t]*", " ", (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8"))
     for command in (
         "ruff check bethmm tests tools",
         "shellcheck install.sh",
-        "gitleaks git --redact .",
+        _CI_SECRET_SCAN.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", ""),
         "QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q",
         "pre-commit run --all-files",
     ):
@@ -239,12 +239,13 @@ def test_ac5_every_change_that_skips_a_trigger_or_a_python_is_caught(change):
         _check_ac5(workflow)
 
 
-#: What gitleaks reads by itself from the folder it scans, in CI and in the
-#: pre-commit hook, so that the scan can be turned down without a change to
-#: either (QA-26): a .gitleaks.toml replaces its rules (one without
+#: What gitleaks reads by itself from the folder it scans and the folder it
+#: runs in (QA-26): a .gitleaks.toml replaces its rules (one without
 #: useDefault has none), a .gitleaksignore lists findings to pass, and a line
-#: with the marker below is skipped. Its other sources are a flag, which CI's
-#: pinned command doesn't give, and two variables, which _CI_ENV doesn't allow.
+#: with the marker below is skipped. CI's scan reads none of them, as it scans
+#: .git and ignores the marker, but the pre-commit hook scans the checkout.
+#: gitleaks' other sources are a flag, which neither gives, and two variables,
+#: which _CI_ENV doesn't allow.
 _GITLEAKS_OWN_FILES = {".gitleaks.toml", ".gitleaksignore"}
 _GITLEAKS_SKIP_MARK = "gitleaks" + ":allow"  # in two parts, so this file doesn't hold it
 
@@ -279,6 +280,9 @@ def test_ac5_ci_actions_are_pinned_to_commits():
 #: do only what is listed here, and a new command needs a line here too. The
 #: order counts (QA-23): a checksum checked after the file has run, or a second
 #: download after the check, would still be lines from this list.
+#: CI's secret scan, which CONTRIBUTING.md shows too (without the banner, and with gitleaks on PATH).
+_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git'
+
 _CI_JOBS = {
     "lint": [
         "actions/checkout",
@@ -296,7 +300,7 @@ _CI_JOBS = {
             'echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -',
             "tar -xzf gitleaks.tar.gz gitleaks",
         ],
-        ['"$RUNNER_TEMP/gitleaks" git --redact --no-banner .'],
+        [_CI_SECRET_SCAN],
     ],
     "test": [
         "actions/checkout",
@@ -547,6 +551,22 @@ def test_ac6_pre_commit_runs_the_same_checks():
     hooks = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     ids = {h["id"] for repo in hooks["repos"] for h in repo["hooks"]}
     assert {"ruff-check", "shellcheck", "gitleaks", "check-merge-conflict", "trailing-whitespace"} <= ids
+    scans = [h for repo in hooks["repos"] for h in repo["hooks"] if h["id"] == "gitleaks"]
+    assert [(h["entry"], h.get("args"), h["pass_filenames"]) for h in scans] == [
+        ("gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow", None, False)]
+
+
+@needs_git
+def test_ac6_no_attributes_hide_changes_from_the_hook_s_secret_scan():
+    """The hook's scan reads the staged changes as git diff shows them, which
+    is as "Binary files differ" for a file whose attributes unset or change
+    its diff, mark it binary, or name a macro that can stand for either. CI's
+    scan reads them as text (--text), but the hook can't (SEC-21)."""
+    listed = _git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
+    found = [f"{path}: {line}" for path in listed if path.rsplit("/", 1)[-1].lower() == ".gitattributes"
+             for line in (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
+             if re.search(r"diff|binary|\[attr\]", line, re.IGNORECASE)]
+    assert found == []
 
 
 def test_ac7_templates_ask_for_what_a_bug_report_needs():

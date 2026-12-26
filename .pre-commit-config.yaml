@@ -30,6 +30,6 @@ repos:
     hooks:
       - id: gitleaks
         name: gitleaks (secret scan of the staged changes)
-        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
         language: system
         pass_filenames: false
