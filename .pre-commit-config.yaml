@@ -2,8 +2,9 @@
 #   .venv/bin/pre-commit install
 # and run them on everything with:
 #   .venv/bin/pre-commit run --all-files
-# CI (.github/workflows/ci.yml) runs the same checks, so a commit that passes here
-# passes there.
+# CI (.github/workflows/ci.yml) runs these checks too, and also the full test suite and
+# the secret scans of the whole history, which these don't: a commit that passes here can
+# still fail there. CONTRIBUTING.md ("Run the checks") shows how to run all of them.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -30,6 +31,8 @@ repos:
     hooks:
       - id: gitleaks
         name: gitleaks (secret scan of the staged changes)
-        entry: gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+        # git's command-line settings win over yours, so your colour settings and
+        # attributes file can't hide a staged change from the scan.
+        entry: env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
         language: system
         pass_filenames: false

@@ -8,7 +8,9 @@ and CONTRIBUTING.md must name the same ruff version.
 from __future__ import annotations
 
 import copy
+import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -309,9 +311,9 @@ _CI_OBJECT_SCAN = [
     'while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"',
     'git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f',
     'git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects',
-    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text" "$RUNNER_TEMP/objects/.git"',
+    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --no-color --no-textconv --root" "$RUNNER_TEMP/objects/.git"',
 ]
-_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git'
+_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb --no-color --no-textconv --root" .git'
 
 _CI_JOBS = {
     "lint": [
@@ -585,7 +587,59 @@ def test_ac6_pre_commit_runs_the_same_checks():
     assert {"ruff-check", "shellcheck", "gitleaks", "check-merge-conflict", "trailing-whitespace"} <= ids
     scans = [h for repo in hooks["repos"] for h in repo["hooks"] if h["id"] == "gitleaks"]
     assert [(h["entry"], h.get("args"), h["pass_filenames"]) for h in scans] == [
-        ("gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow", None, False)]
+        (_HOOK_ENTRY, None, False)]
+
+
+#: color.diff wins over color.ui for git diff, so it is the one to set.
+_HOOK_ENTRY = ("env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
+               "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
+               "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
+
+
+@pytest.mark.skipif(not shutil.which("git") or not shutil.which("sed"), reason="needs git and sed")
+def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_path):
+    """gitleaks reads what git prints: `git log -p -U0` and the --log-opts for
+    the scans, and `git diff -U0 --no-ext-diff --staged .` for the hook (gitleaks
+    8.30.1, sources/git.go). Colour codes, a text conversion and a hidden root
+    commit each made it find nothing and pass. Here git runs as gitleaks runs
+    it, with each command's settings, under settings that hid the change."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    hostile = tmp_path / "global.gitconfig"
+    attributes = tmp_path / "attributes"
+    attributes.write_text("* diff=hide\n", encoding="utf-8")
+    hostile.write_text("[color]\n\tui = always\n\tdiff = always\n[log]\n\tshowRoot = false\n"
+                       f"[core]\n\tattributesFile = {attributes}\n[diff \"hide\"]\n\ttextconv = sed s/./x/g\n",
+                       encoding="utf-8")
+    env.update(GIT_CONFIG_GLOBAL=str(hostile), GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+
+    def git(*args: str, extra: dict | None = None) -> str:
+        return subprocess.run(["git", "-C", str(repo), *args], env={**env, **(extra or {})},
+                              check=True, capture_output=True, text=True).stdout
+
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    git("config", "color.ui", "always")
+    (repo / "root.txt").write_text("in-the-root-commit\n", encoding="utf-8")
+    git("add", "root.txt")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+        "commit", "-q", "-m", "root")
+    (repo / ".git" / "info" / "attributes").write_text("* diff=hide\n", encoding="utf-8")
+    scans = [line for step in _steps("secrets") for line in _run_lines(step.get("run", "")) if "gitleaks\" git" in line]
+    assert len(scans) == 2
+    for line in scans:
+        opts = next(a for a in shlex.split(line) if a.startswith("--log-opts=")).removeprefix("--log-opts=")
+        assert "\n+in-the-root-commit" not in git("-C", ".git", "log", "-p", "-U0", "--all", "--text")
+        assert "\n+in-the-root-commit" in git("-C", ".git", "log", "-p", "-U0", *opts.split(" ")), line
+    (repo / ".git" / "info" / "attributes").unlink()  # the hook's limit, as CONTRIBUTING.md says
+    (repo / "staged.txt").write_text("staged-change\n", encoding="utf-8")
+    git("add", "staged.txt")
+    words = shlex.split(_HOOK_ENTRY)
+    assert words[0] == "env" and words[words.index("gitleaks") + 1:words.index("gitleaks") + 4] == [
+        "git", "--pre-commit", "--staged"]
+    settings = dict(w.split("=", 1) for w in words[1:words.index("gitleaks")])
+    hook_diff = ("diff", "-U0", "--no-ext-diff", "--staged", ".")
+    assert "\n+staged-change" not in git(*hook_diff)
+    assert "\n+staged-change" in git(*hook_diff, extra=settings)
 
 
 @needs_git
