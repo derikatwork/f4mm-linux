@@ -72,6 +72,17 @@ jobs:
           set -o pipefail
           cd .git
           git cat-file --batch-all-objects --batch | "$RUNNER_TEMP/gitleaks" stdin --redact --no-banner --ignore-gitleaks-allow
+      - name: Check no file in the history is kept in Git LFS
+        # Git LFS commits a pointer and sends the file to its own store, which no
+        # scan reads, so this fails on any blob git-lfs could take for a pointer:
+        # under its 1024-byte cutoff and naming its spec (git-media, hawser or
+        # git-lfs). Replace refs can't swap what is read, and an error fails it.
+        run: |
+          git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objecttype) %(objectsize) %(objectname)' > "$RUNNER_TEMP/sizes"
+          awk '$1 == "blob" && $2 < 1024 { print $3 }' "$RUNNER_TEMP/sizes" > "$RUNNER_TEMP/small"
+          git --no-replace-objects cat-file --batch < "$RUNNER_TEMP/small" > "$RUNNER_TEMP/small-blobs"
+          found=$(grep -a -c -E 'git-media|hawser|git-lfs' "$RUNNER_TEMP/small-blobs") || [ "$?" = 1 ]
+          test "$found" = 0 || { echo "::error::$found line(s) in files under 1024 bytes name Git LFS: a file may be kept in LFS, out of the history"; exit 1; }
 
   test:
     name: Tests (Python ${{ matrix.python }})

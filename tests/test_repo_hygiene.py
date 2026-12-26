@@ -282,7 +282,15 @@ def test_ac5_ci_actions_are_pinned_to_commits():
 #: order counts (QA-23): a checksum checked after the file has run, or a second
 #: download after the check, would still be lines from this list.
 #: CI's secret scans, which CONTRIBUTING.md shows too (without the banner, and with gitleaks on PATH): of
-#: every commit's changes, and of every object the history holds (QA-26, SEC-21).
+#: every commit's changes, and of every object the history holds (QA-26, SEC-21). And the check
+#: that no file is kept in Git LFS, out of the history, where neither scan sees it (SEC-21).
+_CI_LFS_CHECK = [
+    'git --no-replace-objects cat-file --batch-all-objects --batch-check=\'%(objecttype) %(objectsize) %(objectname)\' > "$RUNNER_TEMP/sizes"',
+    'awk \'$1 == "blob" && $2 < 1024 { print $3 }\' "$RUNNER_TEMP/sizes" > "$RUNNER_TEMP/small"',
+    'git --no-replace-objects cat-file --batch < "$RUNNER_TEMP/small" > "$RUNNER_TEMP/small-blobs"',
+    'found=$(grep -a -c -E \'git-media|hawser|git-lfs\' "$RUNNER_TEMP/small-blobs") || [ "$?" = 1 ]',
+    'test "$found" = 0 || { echo "::error::$found line(s) in files under 1024 bytes name Git LFS: a file may be kept in LFS, out of the history"; exit 1; }',
+]
 _CI_OBJECT_SCAN = 'git cat-file --batch-all-objects --batch | "$RUNNER_TEMP/gitleaks" stdin --redact --no-banner --ignore-gitleaks-allow'
 _CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb" .git'
 
@@ -305,6 +313,7 @@ _CI_JOBS = {
         ],
         [_CI_SECRET_SCAN],
         ["set -o pipefail", "cd .git", _CI_OBJECT_SCAN],
+        _CI_LFS_CHECK,
     ],
     "test": [
         "actions/checkout",
