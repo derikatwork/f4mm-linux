@@ -239,6 +239,24 @@ def test_ac5_every_change_that_skips_a_trigger_or_a_python_is_caught(change):
         _check_ac5(workflow)
 
 
+#: What gitleaks reads by itself from the folder it scans, in CI and in the
+#: pre-commit hook, so that the scan can be turned down without a change to
+#: either (QA-26): a .gitleaks.toml replaces its rules (one without
+#: useDefault has none), a .gitleaksignore lists findings to pass, and a line
+#: with the marker below is skipped. Its other sources are a flag, which CI's
+#: pinned command doesn't give, and two variables, which _CI_ENV doesn't allow.
+_GITLEAKS_OWN_FILES = {".gitleaks.toml", ".gitleaksignore"}
+_GITLEAKS_SKIP_MARK = "gitleaks" + ":allow"  # in two parts, so this file doesn't hold it
+
+
+@needs_git
+def test_ac5_nothing_in_the_tree_changes_what_the_secret_scan_looks_for():
+    listed = _git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
+    assert [path for path in listed if path.rsplit("/", 1)[-1].lower() in _GITLEAKS_OWN_FILES] == []
+    marked = _git("grep", "-l", "-i", "-I", "-F", "--untracked", _GITLEAKS_SKIP_MARK)
+    assert (marked.returncode, marked.stdout) == (1, ""), marked.stderr  # 1: found nowhere
+
+
 def test_ac5_ci_actions_are_pinned_to_commits():
     checkouts = 0
     for job in _workflow()["jobs"]:
