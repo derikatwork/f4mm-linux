@@ -14,9 +14,9 @@ could break that promise needs a test that proves it doesn't.
 
 You need Python 3.11 or newer, git 2.31 or newer, 7-Zip, bsdtar, shellcheck and
 gitleaks 8.20.0 or newer (8.19.0 added the `gitleaks git` command, but it fails in that
-release, and until 8.20.0 its scan of your staged changes reads the history instead, so
-the commit hook refuses those releases, and a gitleaks that doesn't print its release,
-such as one built with `go install`), plus the libraries Qt needs for the desktop app.
+release, and until 8.20.0 its scan of your staged changes reads the history instead: the
+commit hook first stages a test secret in a repository of its own, and refuses a gitleaks
+that doesn't find it), plus the libraries Qt needs for the desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:
@@ -72,7 +72,7 @@ as trailing whitespace and files with no final newline), so run it before you pu
 
 ```bash
 .venv/bin/ruff check bethmm tests tools                          # lint
-shellcheck install.sh                                            # shell lint
+shellcheck install.sh tools/gitleaks-staged.sh                   # shell lint
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q          # the full test suite
 .venv/bin/pre-commit run --all-files                             # all of the commit checks at once
 ```

@@ -25,21 +25,16 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-  # Secret scanning needs gitleaks 8.20.0 or newer on your PATH. The hook refuses older
-  # releases, whose scan of the staged changes reads the history instead, and a gitleaks
-  # that doesn't print its release, such as one built with `go install`. Fedora's package
-  # is new enough (sudo dnf install gitleaks); Ubuntu 24.04's is 8.16, too old: install the
+  # Secret scanning needs gitleaks 8.20.0 or newer on your PATH. Fedora's package is new
+  # enough (sudo dnf install gitleaks); Ubuntu 24.04's is 8.16, too old: install the
   # release CI uses, as CONTRIBUTING.md ("Set up") shows.
   - repo: local
     hooks:
       - id: gitleaks
         name: gitleaks (secret scan of the staged changes)
-        # git's command-line settings win over yours, so your colour settings, attributes
-        # file and big-file threshold (past which git shows a file as binary) can't hide a
-        # staged change from the scan. Settings given
-        # to `git -c ... commit` reach the hook in GIT_CONFIG_PARAMETERS and would
-        # win over these, so they are dropped. gitleaks stops reading at the first
-        # line git writes to stderr, and passes, so the hook fails then (SEC-26).
-        entry: sh -c 'v=$(gitleaks version 2>&1); case ${v#v} in 8.[2-9][0-9].*|8.[1-9][0-9][0-9]*|9.*|[1-9][0-9].*) ;; *) printf "This needs a gitleaks release of 8.20.0 or newer (older ones scan the history, not your staged changes), but \"gitleaks version\" printed \"%s\". Install one as CONTRIBUTING.md shows\n" "$v" >&2; exit 1;; esac; out=$(env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null GIT_CONFIG_KEY_2=core.bigFileThreshold GIT_CONFIG_VALUE_2=512m gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow 2>&1) && rc=0 || rc=$?; printf "%s\n" "$out"; case $out in *"stderr is not empty"*) echo "git printed an error (above), so gitleaks read nothing though it passed. Fix that and commit again" >&2; exit 1;; esac; exit $rc'
+        # The script first checks that this gitleaks finds a secret staged for it, since
+        # older releases scan the history instead, then scans your staged changes with
+        # git settings that yours can't override (its comments say which, and why).
+        entry: sh tools/gitleaks-staged.sh
         language: system
         pass_filenames: false
