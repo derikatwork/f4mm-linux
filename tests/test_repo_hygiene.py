@@ -311,9 +311,9 @@ _CI_OBJECT_SCAN = [
     'while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"',
     'git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f',
     'git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects',
-    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --no-color --no-textconv --root" "$RUNNER_TEMP/objects/.git"',
+    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"',
 ]
-_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text -m --diff-filter=tuxdb --no-color --no-textconv --root" .git'
+_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git'
 
 _CI_JOBS = {
     "lint": [
@@ -591,55 +591,81 @@ def test_ac6_pre_commit_runs_the_same_checks():
 
 
 #: color.diff wins over color.ui for git diff, so it is the one to set.
-_HOOK_ENTRY = ("env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
+_HOOK_ENTRY = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
                "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
                "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
 
 
-@pytest.mark.skipif(not shutil.which("git") or not shutil.which("sed"), reason="needs git and sed")
+@pytest.mark.skipif(not all(shutil.which(p) for p in ("git", "sed", "ssh-keygen")), reason="needs git, sed, ssh-keygen")
 def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_path):
     """gitleaks reads what git prints: `git log -p -U0` and the --log-opts for
     the scans, and `git diff -U0 --no-ext-diff --staged .` for the hook (gitleaks
-    8.30.1, sources/git.go). Colour codes, a text conversion and a hidden root
-    commit each made it find nothing and pass. Here git runs as gitleaks runs
-    it, with each command's settings, under settings that hid the change."""
+    8.30.1, sources/git.go), and stops reading at any line git writes to stderr.
+    Colour codes, a text conversion, a hidden root commit, signatures shown with
+    no key to check them and combined merge diffs each made it miss a change and
+    pass; for the hook, so did settings given to `git -c` for the commit. Here
+    git runs as gitleaks runs it, with each command's settings, under all of those."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     hostile = tmp_path / "global.gitconfig"
     attributes = tmp_path / "attributes"
     attributes.write_text("* diff=hide\n", encoding="utf-8")
-    hostile.write_text("[color]\n\tui = always\n\tdiff = always\n[log]\n\tshowRoot = false\n"
+    hostile.write_text("[color]\n\tui = always\n\tdiff = always\n[log]\n\tshowRoot = false\n\tshowSignature = true\n"
+                       "\tdiffMerges = combined\n"
                        f"[core]\n\tattributesFile = {attributes}\n[diff \"hide\"]\n\ttextconv = sed s/./x/g\n",
                        encoding="utf-8")
     env.update(GIT_CONFIG_GLOBAL=str(hostile), GIT_CONFIG_NOSYSTEM="1")
     repo = tmp_path / "repo"
 
-    def git(*args: str, extra: dict | None = None) -> str:
-        return subprocess.run(["git", "-C", str(repo), *args], env={**env, **(extra or {})},
-                              check=True, capture_output=True, text=True).stdout
+    def run(*args: str, extra: dict | None = None, drop: tuple = ()) -> subprocess.CompletedProcess:
+        run_env = {k: v for k, v in {**env, **(extra or {})}.items() if k not in drop}
+        return subprocess.run(["git", "-C", str(repo), *args], env=run_env, check=True, capture_output=True, text=True)
 
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
-    git("config", "color.ui", "always")
+    def commit(message: str, *sign: str) -> None:
+        run("commit", *sign, "-q", "-m", message)
+
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=env, check=True)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(tmp_path / "key")], check=True)
+    for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false"),
+                       ("gpg.format", "ssh"), ("user.signingkey", str(tmp_path / "key")), ("color.ui", "always")):
+        run("config", key, value)
     (repo / "root.txt").write_text("in-the-root-commit\n", encoding="utf-8")
-    git("add", "root.txt")
-    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
-        "commit", "-q", "-m", "root")
+    run("add", "root.txt")
+    commit("root", "-S")
+    run("checkout", "-q", "-b", "side")
+    (repo / "side.txt").write_text("side\n", encoding="utf-8")
+    run("add", "side.txt")
+    commit("side")
+    run("checkout", "-q", "main")
+    (repo / "main.txt").write_text("main\n", encoding="utf-8")
+    run("add", "main.txt")
+    commit("main")
+    run("merge", "-q", "--no-commit", "side")
+    (repo / "merge.txt").write_text("only-in-the-merge\n", encoding="utf-8")
+    run("add", "merge.txt")
+    commit("merge")
     (repo / ".git" / "info" / "attributes").write_text("* diff=hide\n", encoding="utf-8")
+    plain = run("-C", ".git", "log", "-p", "-U0", "--all", "--text", "-m")
+    assert plain.stderr and "\n+in-the-root-commit" not in plain.stdout and "\n+only-in-the-merge" not in plain.stdout
     scans = [line for step in _steps("secrets") for line in _run_lines(step.get("run", "")) if "gitleaks\" git" in line]
     assert len(scans) == 2
     for line in scans:
         opts = next(a for a in shlex.split(line) if a.startswith("--log-opts=")).removeprefix("--log-opts=")
-        assert "\n+in-the-root-commit" not in git("-C", ".git", "log", "-p", "-U0", "--all", "--text")
-        assert "\n+in-the-root-commit" in git("-C", ".git", "log", "-p", "-U0", *opts.split(" ")), line
+        shown = run("-C", ".git", "log", "-p", "-U0", *opts.split(" "))
+        assert shown.stderr == "", line
+        assert "\n+in-the-root-commit" in shown.stdout and "\n+only-in-the-merge" in shown.stdout, line
     (repo / ".git" / "info" / "attributes").unlink()  # the hook's limit, as CONTRIBUTING.md says
     (repo / "staged.txt").write_text("staged-change\n", encoding="utf-8")
-    git("add", "staged.txt")
+    run("add", "staged.txt")
     words = shlex.split(_HOOK_ENTRY)
-    assert words[0] == "env" and words[words.index("gitleaks") + 1:words.index("gitleaks") + 4] == [
-        "git", "--pre-commit", "--staged"]
-    settings = dict(w.split("=", 1) for w in words[1:words.index("gitleaks")])
+    at = words.index("gitleaks")
+    assert words[0] == "env" and words[at + 1:at + 4] == ["git", "--pre-commit", "--staged"]
+    dropped = tuple(words[i + 1] for i, w in enumerate(words[:at]) if w == "-u")
+    settings = dict(w.split("=", 1) for w in words[1:at] if "=" in w)
+    from_commit = {"GIT_CONFIG_PARAMETERS": f"'color.diff'='always' 'core.attributesfile'='{attributes}'"}
     hook_diff = ("diff", "-U0", "--no-ext-diff", "--staged", ".")
-    assert "\n+staged-change" not in git(*hook_diff)
-    assert "\n+staged-change" in git(*hook_diff, extra=settings)
+    assert "\n+staged-change" not in run(*hook_diff).stdout
+    assert "\n+staged-change" not in run(*hook_diff, extra={**from_commit, **settings}).stdout
+    assert "\n+staged-change" in run(*hook_diff, extra={**from_commit, **settings}, drop=dropped).stdout
 
 
 @needs_git

@@ -83,13 +83,13 @@ works in a new temporary folder and stops at the first check that fails:
 set -e
 RUNNER_TEMP=$(mktemp -d)
 gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
-  "--log-opts=--full-history --all --text -m --diff-filter=tuxdb --no-color --no-textconv --root" .git
+  "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
 git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' > "$RUNNER_TEMP/all"
 git init -q "$RUNNER_TEMP/objects"
 while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"
 git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f
 git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects
-gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --no-color --no-textconv --root" "$RUNNER_TEMP/objects/.git"
+gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"
 git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objecttype) %(objectsize) %(objectname)' > "$RUNNER_TEMP/sizes"
 awk '$1 == "blob" && $2 < 1024 { print $3 }' "$RUNNER_TEMP/sizes" > "$RUNNER_TEMP/small"
 git --no-replace-objects cat-file --batch < "$RUNNER_TEMP/small" > "$RUNNER_TEMP/small-blobs"
@@ -98,10 +98,11 @@ test "$found" = 0 || { echo "::error::$found line(s) in files under 1024 bytes n
 )
 ```
 
-Your own git settings for colour, text conversion and root commits don't change what
-these checks see. The commit hook scans only your staged changes, as `git diff` shows
-them: it overrides your colour settings and attributes file, but attributes you set in
-`.git/info/attributes` can still hide a change from it, though not from the block above.
+Your own git settings for colour, text conversion, root commits, signatures and merges
+don't change what these checks see. The commit hook scans only your staged changes, as
+`git diff` shows them: it overrides your colour settings and attributes file, also when
+given as `git -c` for the commit, but attributes you set in `.git/info/attributes` can
+still hide a change from it, though not from the block above.
 
 The tests build fake games, fake Lutris configs and fake mods in temporary folders.
 They never touch your real home folder or games. `QT_QPA_PLATFORM=offscreen` runs the

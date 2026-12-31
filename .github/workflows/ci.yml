@@ -59,12 +59,13 @@ jobs:
       - name: Scan every commit
         # Nothing in the checkout can change what is scanned: the source is .git,
         # which has no checked-out files to take rules, ignores or attributes from;
-        # --text and -m also scan files git takes as binary and merges' own changes;
-        # --no-color, --no-textconv and --root keep git's settings from changing
-        # what it shows when the same command is run by hand.
+        # --text and --diff-merges=separate also scan files git takes as binary and
+        # each merge's own changes; --no-color, --no-textconv, --root and
+        # --no-show-signature keep git's settings from changing what it shows when
+        # the same command is run by hand (gitleaks stops reading at any error).
         run: |
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git \
-            "--log-opts=--full-history --all --text -m --diff-filter=tuxdb --no-color --no-textconv --root" .git
+            "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
       - name: Scan every object (each version of each file, and every message)
         # The scan above reads commits' changes; this reads everything the history
         # holds, as stored: commit and tag messages, and files no commit changes.
@@ -79,7 +80,7 @@ jobs:
           while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"
           git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f
           git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --no-color --no-textconv --root" "$RUNNER_TEMP/objects/.git"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"
       - name: Check no file in the history is kept in Git LFS
         # Git LFS commits a pointer and sends the file to its own store, which no
         # scan reads, so this fails on any blob git-lfs could take for a pointer:
