@@ -2,9 +2,10 @@
 #   .venv/bin/pre-commit install
 # and run them on everything with:
 #   .venv/bin/pre-commit run --all-files
-# CI (.github/workflows/ci.yml) runs these checks too, and also the full test suite and
-# the secret scans of the whole history, which these don't: a commit that passes here can
-# still fail there. CONTRIBUTING.md ("Run the checks") shows how to run all of them.
+# CI (.github/workflows/ci.yml) runs the same lint and shell checks, and scans the whole
+# history for secrets, but not the file checks from pre-commit-hooks below. It also runs
+# the full test suite, which these don't, so a commit that passes here can still fail
+# there. CONTRIBUTING.md ("Run the checks") shows how to run all of them.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

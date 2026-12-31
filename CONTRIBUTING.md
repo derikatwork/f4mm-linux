@@ -64,8 +64,10 @@ open a pull request with the result. A new ruff version also goes in
 
 ## Run the checks
 
-These are the same checks CI runs on every pull request
-([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+CI runs the first three of these on every pull request
+([.github/workflows/ci.yml](.github/workflows/ci.yml)). The last runs the commit checks
+on every file: CI runs their lint and shell checks too, but not their file checks (such
+as trailing whitespace and files with no final newline), so run it before you push:
 
 ```bash
 .venv/bin/ruff check bethmm tests tools                          # lint

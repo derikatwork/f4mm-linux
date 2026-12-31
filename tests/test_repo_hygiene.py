@@ -598,6 +598,24 @@ def test_ac6_pre_commit_runs_the_same_checks():
         (_HOOK_ENTRY, None, False)]
 
 
+
+def test_qa37_the_docs_say_which_commit_checks_ci_runs():
+    """The comments said CI runs the commit checks and pre-commit runs CI's,
+    so a commit that passes one passes the other, but CI runs no file check
+    from pre-commit-hooks, and pre-commit runs no tests (QA-37)."""
+    hooks = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    file_checks = [h["id"] for r in hooks["repos"] if r["repo"].endswith("/pre-commit-hooks") for h in r["hooks"]]
+    assert len(file_checks) == 6
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    assert [c for c in file_checks if c in workflow] == [] and "pre-commit run" not in workflow
+    assert "pytest" not in str(hooks)
+    config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    assert "but not the file checks from pre-commit-hooks below" in config and "runs these checks too" not in config
+    assert "file checks (such as trailing\n# whitespace) that this doesn't" in workflow
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "These are the same checks CI runs" not in text and "CI runs the first three of these" in text
+
+
 #: color.diff wins over color.ui for git diff, so it is the one to set; 512m is
 #: git's own core.bigFileThreshold, past which git shows a file as binary (QA-38).
 _HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "

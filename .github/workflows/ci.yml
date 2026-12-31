@@ -1,6 +1,7 @@
 # Runs on every push to main and every pull request. pre-commit (.pre-commit-config.yaml)
 # runs the lint and a secret scan of the staged changes before each commit, but not the
-# tests or these scans of the whole history; CONTRIBUTING.md shows how to run each one.
+# tests or these scans of the whole history; it also runs file checks (such as trailing
+# whitespace) that this doesn't. CONTRIBUTING.md shows how to run each one.
 name: CI
 
 on:
