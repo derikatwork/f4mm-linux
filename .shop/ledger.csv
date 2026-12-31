@@ -44,15 +44,52 @@ timestamp,work_item,event,stage,severity,category,origin,count,note
 2026-12-25T03:55:06,WI-001,finding,security,Low,private,1,1,"SEC-6, the half in this item's first ci.yml (2137c79): fixed in round 1, verified by Security. Recorded at review 1's request; the SEC-6 row above is the other half"
 2026-12-25T07:19:18,WI-001,gate_fail,gate3,,,,1,"Developer's Gate 3 run: pre-commit failed on committed evidence files (DEV-1). Recorded at review 1's request"
 2026-12-25T07:42:12,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off while QA-12 was open. Recorded at review 1's request"
-2026-12-25T12:20:00,WI-001,finding,security,Low,private,6,1,SEC-14
-2026-12-25T12:20:01,WI-001,finding,security,Low,private,2,1,SEC-15
+2026-12-25T12:20:00,WI-001,finding,security,Low,information-disclosure,6,1,SEC-14
+2026-12-25T12:20:01,WI-001,finding,security,Low,integrity-check,2,1,SEC-15
 2026-12-25T12:20:02,WI-001,finding,security,Low,private,2,1,SEC-16
 2026-12-25T12:20:12,WI-001,gate_fail,gate3,,,,3,"Security withheld its revision-2 sign-off while SEC-14 to SEC-16 were open"
 2026-12-25T12:33:24,WI-001,finding,qa,Low,test-gap,2,1,QA-17 hash-lock test missed pip3 and pip -q install spellings (same defect as SEC-16; fixed in ea3e66d and verified by QA)
 2026-12-25T12:33:24,WI-001,finding,qa,Low,docs,2,1,QA-18 docs say gitleaks 8.19 or newer but 8.19.0 fails the scan and the hook
-2026-12-25T12:33:24,WI-001,finding,qa,Low,private,2,1,QA-19 (to Security)
+2026-12-25T12:33:24,WI-001,finding,qa,Low,test-gap,2,1,QA-19 (to Security)
 2026-12-25T12:33:24,WI-001,gate_fail,gate3,,,,2,"QA withheld its revision-2 sign-off while QA-18 and QA-19 were open"
 2026-12-25T12:40:19,WI-001,finding,security,Low,private,2,1,SEC-17
 2026-12-25T12:40:20,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 4cdf796 while SEC-17 was open"
-2026-12-25T13:06:00,WI-001,finding,qa,Low,private,2,1,QA-20 (to Security)
+2026-12-25T13:06:00,WI-001,finding,qa,Low,test-gap,2,1,QA-20 (to Security)
 2026-12-25T13:06:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on a99ad83 while QA-20 was open"
+2026-12-25T17:00:00,WI-001,finding,qa,Low,test-gap,2,1,QA-23 (to Security)
+2026-12-25T17:00:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on d0c3e08 while QA-23 was open"
+2026-12-25T17:28:07,WI-001,gate_fail,gate3,,,,1,"Security withdrew its sign-off (given on a99ad83) while QA-23 was open at d0c3e08"
+2026-12-25T17:43:14,WI-001,finding,qa,Low,test-gap,2,1,QA-24 hygiene test reads only part of CI's triggers (filters and pull_request_target pass)
+2026-12-25T17:43:14,WI-001,finding,qa,Low,test-gap,2,1,QA-25 hygiene test doesn't check that each test leg runs its own Python
+2026-12-25T17:43:14,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on 10c017b while QA-24 and QA-25 were open"
+2026-12-26T03:01:00,WI-001,finding,qa,Low,test-gap,2,1,QA-26 (to Security)
+2026-12-26T03:01:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on de326b1 while QA-26 was open (QA-24 and QA-25 closed)"
+2026-12-26T03:26:48,WI-001,finding,security,Low,check-bypass,2,1,SEC-21
+2026-12-26T03:26:49,WI-001,gate_fail,gate3,,,,2,"Security withdrew its sign-off (given on de326b1, where QA-26 already was) and withheld it on e8c7ab1 while QA-26 (partly fixed) and SEC-21 are open"
+2026-12-26T03:45:06,WI-001,gate_fail,gate3,,,,2,"Security withheld its sign-off on 57c47a8 while QA-26 and SEC-21 were open (both partly fixed)"
+2026-12-26T07:56:13,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on e00c7fe while SEC-21 was open (partly fixed)"
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on e8c7ab1 while QA-26 was open (not verified; shapes also found by Security)"
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on 57c47a8 while QA-26 was open (second failed retest; shapes also found by Security)"
+2026-12-26T08:42:13,WI-001,finding,qa,Low,check-bypass,2,1,QA-28 (to Security)
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on e00c7fe while QA-28 was open (QA-26 verified)"
+2026-12-26T08:42:13,WI-001,finding,qa,Low,docs,2,1,QA-33 CONTRIBUTING's checks leave out the step bf0c9dc adds to CI's secrets job
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on bf0c9dc while QA-28 and QA-33 were open (QA-26 verified at e00c7fe)"
+2026-12-26T13:31:24,WI-001,finding,qa,Low,private,2,1,QA-36 (to Security)
+2026-12-26T13:31:24,WI-001,finding,qa,Low,docs,2,1,"QA-37 the comments in .pre-commit-config.yaml and ci.yml say a commit that passes pre-commit passes CI, but pre-commit runs no tests"
+2026-12-26T13:31:24,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on f527b53 while QA-36 and QA-37 were open (QA-28 and QA-33 verified)"
+2026-12-31T16:11:33,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on bb6d668 while QA-36 is open (partly fixed)"
+2026-12-31T16:54:30,WI-001,finding,security,Low,private,2,1,SEC-26
+2026-12-31T16:54:31,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on f59573c while SEC-26 is open (QA-36's HC, SIG and MRG verified)"
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-38 (to Security)
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-39 (to Security)
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-41 (to Security)
+2026-12-31T17:08:01,WI-001,gate_fail,gate3,,,,5,"QA withheld its sign-off on bb6d668 while QA-36 (3 cases, found by Security), QA-37, QA-38, QA-39 and QA-41 were open"
+2026-12-31T17:08:02,WI-001,gate_fail,gate3,,,,5,"QA withheld its sign-off on f59573c while QA-37, QA-38, QA-39, QA-41 and SEC-26 are open (QA-36 verified)"
+2026-12-31T21:20:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on ad0fa11 while QA-41 is open (SEC-26, QA-38 and QA-39 verified)"
+2026-12-31T21:40:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 318da25 while QA-41 is open (SEC-26, QA-38 and QA-39 still hold)"
+2026-12-31T21:40:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on ad0fa11 while QA-41 is open (QA-37, QA-38 and QA-39 verified; QA's SEC-26 routes caught)"
+2026-12-31T21:40:01,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on 318da25 while QA-41 is open (one case remains)"
+2026-12-31T22:25:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 282c8f9 while QA-41 is open (retest round 3 of 3 failed; SEC-26, QA-38 and QA-39 still hold)"
+2026-12-31T22:44:00,WI-001,finding,qa,Low,private,2,1,"QA-43 [Security] Title withheld until fixed"
+2026-12-31T22:44:01,WI-001,finding,qa,Low,false-refusal,2,1,"QA-44 the commit hook's new check refuses every commit under a global git attributes or ignore file in git's default place that covers .txt files, or a relative TMPDIR, and twice blames gitleaks"
+2026-12-31T22:44:02,WI-001,gate_fail,gate3,,,,3,"QA withheld its sign-off on 282c8f9 while QA-41, QA-43 and QA-44 are open (QA-41 retest round 3 of 3 failed: a new route remains; the older cases are closed)"
