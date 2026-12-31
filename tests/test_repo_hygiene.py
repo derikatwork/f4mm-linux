@@ -622,10 +622,12 @@ _HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=
               "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
               "GIT_CONFIG_KEY_2=core.bigFileThreshold GIT_CONFIG_VALUE_2=512m "
               "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
-#: gitleaks 8.19.x takes --staged but scans the history (QA-41); older releases
-#: have no working `gitleaks git` and fail on their own.
-_HOOK_RELEASE_CHECK = ("""case $(gitleaks version 2>&1) in 8.19.*|v8.19.*) echo "gitleaks 8.19 scans the history here, """
-                       """not your staged changes. Install 8.20.0 or newer, as CONTRIBUTING.md shows" >&2; exit 1;; esac""")
+#: gitleaks 8.19.x takes --staged but scans the history, and one built with
+#: `go install` prints no release, so only a release of 8.20.0 or newer may scan (QA-41).
+_HOOK_RELEASE_CHECK = ("""v=$(gitleaks version 2>&1); case ${v#v} in 8.[2-9][0-9].*|8.[1-9][0-9][0-9]*|9.*|[1-9][0-9].*) ;; """
+                       """*) printf "This needs a gitleaks release of 8.20.0 or newer (older ones scan the history, not """
+                       """your staged changes), but \\"gitleaks version\\" printed \\"%s\\". Install one as """
+                       """CONTRIBUTING.md shows\\n" "$v" >&2; exit 1;; esac""")
 #: The scan, failing when git printed an error to gitleaks, as _SCAN_GUARD does (SEC-26).
 _HOOK_ENTRY = (f"""sh -c '{_HOOK_RELEASE_CHECK}; out=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?; printf "%s\\n" "$out"; case $out in """
                """*"stderr is not empty"*) echo "git printed an error (above), so gitleaks read nothing though it """
@@ -709,7 +711,7 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
 
 _STANDIN_GITLEAKS = """#!/bin/sh
 # stands in for gitleaks 8.30.1: its messages and exit codes, by what the test asks for
-if [ "$1" = version ]; then echo "${STANDIN_VERSION:-8.30.1}"; exit 0; fi
+if [ "$1" = version ]; then echo "${STANDIN_VERSION-8.30.1}"; exit 0; fi
 case $STANDIN in
   stderr) echo 'ERR error="stderr is not empty"' >&2; echo "INF no leaks found" >&2; exit 0;;
   leak) echo "WRN leaks found: 1" >&2; exit 1;;
@@ -754,19 +756,26 @@ def test_sec26_a_scan_that_git_cut_short_fails(tmp_path, which):
 
 
 
+_NEW_ENOUGH = ("8.20.0", "v8.20.0", "8.30.1", "8.100.0", "9.0.0", "10.1.0")
+
+
 @pytest.mark.skipif(not shutil.which("sh"), reason="needs sh")
-@pytest.mark.parametrize("release", ["8.19.1", "8.19.2", "8.19.3", "v8.19.1", "8.20.0", "8.30.1", "9.0.0"])
-def test_qa41_the_hook_refuses_a_gitleaks_that_doesn_t_scan_the_staged_changes(tmp_path, release):
+@pytest.mark.parametrize("release", ["8.19.1", "8.19.2", "8.19.3", "v8.19.1", "8.19.0", "8.18.4", "v8.18.4", "8.2.0",
+                                     "8.20", "version is set by build process", "", *_NEW_ENOUGH])
+def test_qa41_the_hook_runs_only_a_gitleaks_that_scans_the_staged_changes(tmp_path, release):
     """gitleaks 8.19.1 to 8.19.3 take --pre-commit --staged but run `git log -p`,
-    so the hook read the history and passed every staged secret (QA-41). It
-    refuses them, before scanning; 8.20.0 and newer scan as before."""
+    so the hook read the history and passed every staged secret (QA-41). One
+    built with `go install` prints "version is set by build process", which a
+    check for 8.19 let through. The hook scans only with a gitleaks that prints
+    a release of 8.20.0 or newer, and refuses any other before scanning."""
     run = _guarded_runs(tmp_path, release)["hook"]
     leak = run("leak")
-    if "8.19." in release:
-        assert leak.returncode == 1 and "gitleaks 8.19 scans the history here, not your staged changes" in leak.stderr
-        assert "leaks found" not in leak.stdout and run("clean").returncode == 1
-    else:
+    if release in _NEW_ENOUGH:
         assert leak.returncode == 1 and "leaks found: 1" in leak.stdout and run("clean").returncode == 0
+    else:
+        assert leak.returncode == 1 and "This needs a gitleaks release of 8.20.0 or newer" in leak.stderr
+        assert f'"gitleaks version" printed "{release}". Install one as CONTRIBUTING.md shows' in leak.stderr
+        assert "leaks found" not in leak.stdout and run("clean").returncode == 1
 
 
 _TOKEN = "ghp_" + "Z4nd0mT0k3nV4lu3F0rT3st1ngPurp0s3s99"  # built here, so no file holds it whole

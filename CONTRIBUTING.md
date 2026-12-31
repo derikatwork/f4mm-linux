@@ -15,7 +15,8 @@ could break that promise needs a test that proves it doesn't.
 You need Python 3.11 or newer, git 2.31 or newer, 7-Zip, bsdtar, shellcheck and
 gitleaks 8.20.0 or newer (8.19.0 added the `gitleaks git` command, but it fails in that
 release, and until 8.20.0 its scan of your staged changes reads the history instead, so
-the commit hook refuses those releases), plus the libraries Qt needs for the desktop app.
+the commit hook refuses those releases, and a gitleaks that doesn't print its release,
+such as one built with `go install`), plus the libraries Qt needs for the desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:
@@ -106,8 +107,8 @@ Your own git settings for colour, text conversion, root commits, signatures, mer
 the template folder for new repositories don't change what these checks see. The commit
 hook scans only your staged changes, as `git diff` shows them: it overrides your colour
 settings, attributes file and big-file threshold, also when given as `git -c` for the
-commit, but attributes you set in `.git/info/attributes` can still hide a change from it,
-though not from the block above. gitleaks stops reading at the first error git prints,
+commit, but attributes you set in `.git/info/attributes`, or in a `.gitattributes` you
+add (the tests refuse one), can still hide a change from it, though not from the block above. gitleaks stops reading at the first error git prints,
 and passes all the same: older git doesn't know an option the block uses, and git refuses
 a repository another user owns unless `safe.directory` names it in your git config (the
 hook doesn't see `git -c`). So the block and the hook fail then, saying git printed an
