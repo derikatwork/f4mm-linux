@@ -34,7 +34,8 @@ repos:
         # git's command-line settings win over yours, so your colour settings and
         # attributes file can't hide a staged change from the scan. Settings given
         # to `git -c ... commit` reach the hook in GIT_CONFIG_PARAMETERS and would
-        # win over these, so they are dropped.
-        entry: env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+        # win over these, so they are dropped. gitleaks stops reading at the first
+        # line git writes to stderr, and passes, so the hook fails then (SEC-26).
+        entry: sh -c 'out=$(env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow 2>&1) && rc=0 || rc=$?; printf "%s\n" "$out"; case $out in *"stderr is not empty"*) echo "git printed an error (above), so gitleaks read nothing though it passed. Fix that and commit again" >&2; exit 1;; esac; exit $rc'
         language: system
         pass_filenames: false

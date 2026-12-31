@@ -113,9 +113,10 @@ def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
     assert len(block) == 1, "the secret checks are no longer one bracketed block"
     in_ci = [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
              for step in _steps("secrets")[2:] for line in _run_lines(step["run"])]
+    in_ci = [line for i, line in enumerate(in_ci) if line != _SCAN_GUARD or _SCAN_GUARD not in in_ci[:i]]  # once
     assert _run_lines(block[0]) == in_ci
     assert in_ci == [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
-                     for line in [_CI_SECRET_SCAN, *_CI_OBJECT_SCAN, *_CI_LFS_CHECK]]
+                     for line in [_SCAN_GUARD, _CI_SECRET_SCAN, *_CI_OBJECT_SCAN, *_CI_LFS_CHECK]]
 
 
 def _gitleaks_install_block() -> str:
@@ -311,9 +312,14 @@ _CI_OBJECT_SCAN = [
     'while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"',
     'git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f',
     'git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects',
-    '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"',
+    'scan "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"',
 ]
-_CI_SECRET_SCAN = '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git'
+#: gitleaks stops reading at the first line git writes to stderr and passes all
+#: the same, so each scan runs through this, which fails then (SEC-26).
+_SCAN_GUARD = ('''scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\\n' "$out"; case $out in *"stderr is not empty"*) '''
+               '''echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run '''
+               '''it again"; return 1;; esac; return "$rc"; }''')
+_CI_SECRET_SCAN = 'scan "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git'
 
 _CI_JOBS = {
     "lint": [
@@ -332,8 +338,8 @@ _CI_JOBS = {
             'echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -',
             "tar -xzf gitleaks.tar.gz gitleaks",
         ],
-        [_CI_SECRET_SCAN],
-        _CI_OBJECT_SCAN,
+        [_SCAN_GUARD, _CI_SECRET_SCAN],
+        [_SCAN_GUARD, *_CI_OBJECT_SCAN],
         _CI_LFS_CHECK,
     ],
     "test": [
@@ -591,9 +597,13 @@ def test_ac6_pre_commit_runs_the_same_checks():
 
 
 #: color.diff wins over color.ui for git diff, so it is the one to set.
-_HOOK_ENTRY = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
-               "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
-               "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
+_HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
+              "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
+              "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
+#: The scan, failing when git printed an error to gitleaks, as _SCAN_GUARD does (SEC-26).
+_HOOK_ENTRY = (f"""sh -c 'out=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?; printf "%s\\n" "$out"; case $out in """
+               """*"stderr is not empty"*) echo "git printed an error (above), so gitleaks read nothing though it """
+               """passed. Fix that and commit again" >&2; exit 1;; esac; exit $rc'""")
 
 
 @pytest.mark.skipif(not all(shutil.which(p) for p in ("git", "sed", "ssh-keygen")), reason="needs git, sed, ssh-keygen")
@@ -656,7 +666,7 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
     (repo / ".git" / "info" / "attributes").unlink()  # the hook's limit, as CONTRIBUTING.md says
     (repo / "staged.txt").write_text("staged-change\n", encoding="utf-8")
     run("add", "staged.txt")
-    words = shlex.split(_HOOK_ENTRY)
+    words = shlex.split(_HOOK_SCAN)
     at = words.index("gitleaks")
     assert words[0] == "env" and words[at + 1:at + 4] == ["git", "--pre-commit", "--staged"]
     dropped = tuple(words[i + 1] for i, w in enumerate(words[:at]) if w == "-u")
@@ -666,6 +676,109 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
     assert "\n+staged-change" not in run(*hook_diff).stdout
     assert "\n+staged-change" not in run(*hook_diff, extra={**from_commit, **settings}).stdout
     assert "\n+staged-change" in run(*hook_diff, extra={**from_commit, **settings}, drop=dropped).stdout
+
+
+
+_STANDIN_GITLEAKS = """#!/bin/sh
+# stands in for gitleaks 8.30.1: its messages and exit codes, by what the test asks for
+case $STANDIN in
+  stderr) echo 'ERR error="stderr is not empty"' >&2; echo "INF no leaks found" >&2; exit 0;;
+  leak) echo "WRN leaks found: 1" >&2; exit 1;;
+  clean) echo "INF no leaks found" >&2; exit 0;;
+esac
+exit 2
+"""
+
+
+def _guarded_runs(tmp_path: Path) -> dict:
+    """The hook entry and CONTRIBUTING.md's block's scan() as they are written,
+    each run around a gitleaks that answers as asked."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gitleaks").write_text(_STANDIN_GITLEAKS, encoding="utf-8")
+    (bin_dir / "gitleaks").chmod(0o755)
+    block = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    guard = next(line for line in block.splitlines() if line.startswith("scan() {"))
+    runs = {"hook": shlex.split(_HOOK_ENTRY), "block": ["bash", "-c", f"set -e\n{guard}\nscan gitleaks git .git"]}
+    return {name: (lambda how, argv=argv: subprocess.run(
+        argv, cwd=tmp_path, capture_output=True, text=True,
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STANDIN": how}))
+        for name, argv in runs.items()}
+
+
+@pytest.mark.skipif(not shutil.which("sh") or not shutil.which("bash"), reason="needs sh and bash")
+@pytest.mark.parametrize("which", ["hook", "block"])
+def test_sec26_a_scan_that_git_cut_short_fails(tmp_path, which):
+    """gitleaks stops reading at the first line git writes to stderr, logs
+    "stderr is not empty" and exits 0, so a staged secret, or a whole history,
+    went unread and passed: under a git that doesn't know an option, in a
+    repository git refuses (safe.directory), or with GIT_TRACE (SEC-26). The
+    hook and the block fail then, and keep gitleaks' own result otherwise."""
+    run = _guarded_runs(tmp_path)[which]
+    cut_short = run("stderr")
+    assert cut_short.returncode == 1 and "git printed an error (above), so gitleaks read nothing" in (
+        cut_short.stdout + cut_short.stderr)
+    assert 'error="stderr is not empty"' in cut_short.stdout  # gitleaks' own lines still shown
+    assert run("leak").returncode == 1 and "leaks found: 1" in run("leak").stdout
+    assert run("clean").returncode == 0 and "no leaks found" in run("clean").stdout
+
+
+_TOKEN = "ghp_" + "Z4nd0mT0k3nV4lu3F0rT3st1ngPurp0s3s99"  # built here, so no file holds it whole
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "gitleaks", "sh")), reason="needs git, gitleaks and sh")
+@pytest.mark.parametrize("cause", ["GIT_TRACE", "safe.directory"])
+def test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks(tmp_path, cause):
+    """With the real gitleaks: a staged token that git's error kept gitleaks
+    from reading fails the hook, not passes it."""
+    if cause == "safe.directory" and os.geteuid() != 0:
+        pytest.skip("needs root, to give the repository to another user")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=str(tmp_path / "none"), GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    (repo / "config.txt").write_text(f'token = "{_TOKEN}"\n', encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "config.txt"], env=env, check=True)
+    hook = shlex.split(_HOOK_ENTRY)
+    found = subprocess.run(hook, cwd=repo, env=env, capture_output=True, text=True)
+    assert found.returncode == 1 and "leaks found: 1" in found.stdout
+    if cause == "GIT_TRACE":
+        env["GIT_TRACE"] = "1"
+    else:
+        os.chown(repo, 65534, 65534)
+        os.chown(repo / ".git", 65534, 65534)
+        # `git -c safe.directory=... commit` gets past the check; the hook drops it
+        env.update(GIT_CONFIG_PARAMETERS=f"'safe.directory'='{repo}'")
+    cut_short = subprocess.run(hook, cwd=repo, env=env, capture_output=True, text=True)
+    assert "\"stderr is not empty\"" in cut_short.stdout and "leaks found: 1" not in cut_short.stdout  # the token unread
+    assert cut_short.returncode == 1 and "git printed an error (above)" in cut_short.stderr
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "gitleaks", "bash")), reason="needs git, gitleaks and bash")
+def test_sec26_the_block_fails_under_a_git_that_doesn_t_know_its_options(tmp_path):
+    """git older than 2.31 has no --diff-merges, so its error cut the block's
+    first scan short and the block passed on a history holding a token."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=str(tmp_path / "none"), GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    (repo / "config.txt").write_text(f'token = "{_TOKEN}"\n', encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "config.txt"], env=env, check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                    "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "token"], env=env, check=True)
+    old = tmp_path / "old-git"
+    old.mkdir()
+    (old / "git").write_text("#!/bin/sh\n# git before 2.31 has no --diff-merges\n"
+                             'for a in "$@"; do case $a in --diff-merges*) echo "fatal: unrecognized argument: $a" >&2; '
+                             f'exit 128;; esac; done\nexec {shutil.which("git")} "$@"\n', encoding="utf-8")
+    (old / "git").chmod(0o755)
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    block = re.findall(r"^\(\nset -e\n.*?^\)$", text, re.MULTILINE | re.DOTALL)[0]
+    for path, rc in ((os.environ["PATH"], 1), (f"{old}{os.pathsep}{os.environ['PATH']}", 1)):
+        ran = subprocess.run(["bash", "-c", block], cwd=repo, env={**env, "PATH": path}, capture_output=True, text=True)
+        assert ran.returncode == rc, ran.stdout + ran.stderr
+        assert ("git printed an error (above)" in ran.stdout) == (path != os.environ["PATH"])
+        assert ("leaks found: 1" in ran.stdout) == (path == os.environ["PATH"])
 
 
 @needs_git
