@@ -101,7 +101,9 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     version, digest = env["GITLEAKS_VERSION"], env["GITLEAKS_SHA256"]
     assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
     assert f'echo "{digest}  gitleaks_{version}_linux_x64.tar.gz" | sha256sum -c -' in text
-    assert "gitleaks 8.19.1 or newer" in text
+    assert "gitleaks 8.20.0 or newer" in text
+    hooks = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    assert "gitleaks 8.20.0 or newer" in hooks and "8.19" not in hooks.replace(_HOOK_ENTRY, "")
 
 
 def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
@@ -308,7 +310,7 @@ _CI_LFS_CHECK = [
 ]
 _CI_OBJECT_SCAN = [
     'git --no-replace-objects cat-file --batch-all-objects --batch-check=\'%(objectname) %(objecttype)\' > "$RUNNER_TEMP/all"',
-    'git init -q "$RUNNER_TEMP/objects"',
+    'git init -q --template= "$RUNNER_TEMP/objects"',
     'while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"',
     'git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f',
     'git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects',
@@ -596,12 +598,18 @@ def test_ac6_pre_commit_runs_the_same_checks():
         (_HOOK_ENTRY, None, False)]
 
 
-#: color.diff wins over color.ui for git diff, so it is the one to set.
-_HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
+#: color.diff wins over color.ui for git diff, so it is the one to set; 512m is
+#: git's own core.bigFileThreshold, past which git shows a file as binary (QA-38).
+_HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
               "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
+              "GIT_CONFIG_KEY_2=core.bigFileThreshold GIT_CONFIG_VALUE_2=512m "
               "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
+#: gitleaks 8.19.x takes --staged but scans the history (QA-41); older releases
+#: have no working `gitleaks git` and fail on their own.
+_HOOK_RELEASE_CHECK = ("""case $(gitleaks version 2>&1) in 8.19.*|v8.19.*) echo "gitleaks 8.19 scans the history here, """
+                       """not your staged changes. Install 8.20.0 or newer, as CONTRIBUTING.md shows" >&2; exit 1;; esac""")
 #: The scan, failing when git printed an error to gitleaks, as _SCAN_GUARD does (SEC-26).
-_HOOK_ENTRY = (f"""sh -c 'out=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?; printf "%s\\n" "$out"; case $out in """
+_HOOK_ENTRY = (f"""sh -c '{_HOOK_RELEASE_CHECK}; out=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?; printf "%s\\n" "$out"; case $out in """
                """*"stderr is not empty"*) echo "git printed an error (above), so gitleaks read nothing though it """
                """passed. Fix that and commit again" >&2; exit 1;; esac; exit $rc'""")
 
@@ -613,15 +621,17 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
     8.30.1, sources/git.go), and stops reading at any line git writes to stderr.
     Colour codes, a text conversion, a hidden root commit, signatures shown with
     no key to check them and combined merge diffs each made it miss a change and
-    pass; for the hook, so did settings given to `git -c` for the commit. Here
-    git runs as gitleaks runs it, with each command's settings, under all of those."""
+    pass; for the hook, so did settings given to `git -c` for the commit, and a
+    big-file threshold, past which git shows a file as binary (QA-38). Here git
+    runs as gitleaks runs it, with each command's settings, under all of those."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     hostile = tmp_path / "global.gitconfig"
     attributes = tmp_path / "attributes"
     attributes.write_text("* diff=hide\n", encoding="utf-8")
     hostile.write_text("[color]\n\tui = always\n\tdiff = always\n[log]\n\tshowRoot = false\n\tshowSignature = true\n"
                        "\tdiffMerges = combined\n"
-                       f"[core]\n\tattributesFile = {attributes}\n[diff \"hide\"]\n\ttextconv = sed s/./x/g\n",
+                       f"[core]\n\tattributesFile = {attributes}\n\tbigFileThreshold = 1\n"
+                       "[diff \"hide\"]\n\ttextconv = sed s/./x/g\n",
                        encoding="utf-8")
     env.update(GIT_CONFIG_GLOBAL=str(hostile), GIT_CONFIG_NOSYSTEM="1")
     repo = tmp_path / "repo"
@@ -681,6 +691,7 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
 
 _STANDIN_GITLEAKS = """#!/bin/sh
 # stands in for gitleaks 8.30.1: its messages and exit codes, by what the test asks for
+if [ "$1" = version ]; then echo "${STANDIN_VERSION:-8.30.1}"; exit 0; fi
 case $STANDIN in
   stderr) echo 'ERR error="stderr is not empty"' >&2; echo "INF no leaks found" >&2; exit 0;;
   leak) echo "WRN leaks found: 1" >&2; exit 1;;
@@ -690,9 +701,9 @@ exit 2
 """
 
 
-def _guarded_runs(tmp_path: Path) -> dict:
+def _guarded_runs(tmp_path: Path, release: str = "8.30.1") -> dict:
     """The hook entry and CONTRIBUTING.md's block's scan() as they are written,
-    each run around a gitleaks that answers as asked."""
+    each run around a gitleaks of *release* that answers as asked."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "gitleaks").write_text(_STANDIN_GITLEAKS, encoding="utf-8")
@@ -702,7 +713,8 @@ def _guarded_runs(tmp_path: Path) -> dict:
     runs = {"hook": shlex.split(_HOOK_ENTRY), "block": ["bash", "-c", f"set -e\n{guard}\nscan gitleaks git .git"]}
     return {name: (lambda how, argv=argv: subprocess.run(
         argv, cwd=tmp_path, capture_output=True, text=True,
-        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STANDIN": how}))
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "STANDIN": how,
+             "STANDIN_VERSION": release}))
         for name, argv in runs.items()}
 
 
@@ -721,6 +733,22 @@ def test_sec26_a_scan_that_git_cut_short_fails(tmp_path, which):
     assert 'error="stderr is not empty"' in cut_short.stdout  # gitleaks' own lines still shown
     assert run("leak").returncode == 1 and "leaks found: 1" in run("leak").stdout
     assert run("clean").returncode == 0 and "no leaks found" in run("clean").stdout
+
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="needs sh")
+@pytest.mark.parametrize("release", ["8.19.1", "8.19.2", "8.19.3", "v8.19.1", "8.20.0", "8.30.1", "9.0.0"])
+def test_qa41_the_hook_refuses_a_gitleaks_that_doesn_t_scan_the_staged_changes(tmp_path, release):
+    """gitleaks 8.19.1 to 8.19.3 take --pre-commit --staged but run `git log -p`,
+    so the hook read the history and passed every staged secret (QA-41). It
+    refuses them, before scanning; 8.20.0 and newer scan as before."""
+    run = _guarded_runs(tmp_path, release)["hook"]
+    leak = run("leak")
+    if "8.19." in release:
+        assert leak.returncode == 1 and "gitleaks 8.19 scans the history here, not your staged changes" in leak.stderr
+        assert "leaks found" not in leak.stdout and run("clean").returncode == 1
+    else:
+        assert leak.returncode == 1 and "leaks found: 1" in leak.stdout and run("clean").returncode == 0
 
 
 _TOKEN = "ghp_" + "Z4nd0mT0k3nV4lu3F0rT3st1ngPurp0s3s99"  # built here, so no file holds it whole
@@ -779,6 +807,50 @@ def test_sec26_the_block_fails_under_a_git_that_doesn_t_know_its_options(tmp_pat
         assert ran.returncode == rc, ran.stdout + ran.stderr
         assert ("git printed an error (above)" in ran.stdout) == (path != os.environ["PATH"])
         assert ("leaks found: 1" in ran.stdout) == (path == os.environ["PATH"])
+
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "bash", "sed")), reason="needs git, bash and sed")
+def test_qa39_a_template_folder_can_t_change_the_object_scan_s_copies(tmp_path):
+    """`git init` copies the template folder (init.templateDir) into the new
+    repository, and an info/attributes there naming a clean filter changed each
+    copy as `add` stored it, so the object scan read the changed copies and
+    missed a token only it can see, such as one in a tagged blob (QA-39). Here
+    the step's own commands, up to the scan, run under such a template."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    template = tmp_path / "template"
+    (template / "info").mkdir(parents=True)
+    (template / "info" / "attributes").write_text("* filter=hide\n", encoding="utf-8")
+    hostile = tmp_path / "global.gitconfig"
+    hostile.write_text(f"[init]\n\ttemplateDir = {template}\n[filter \"hide\"]\n\tclean = sed s/./x/g\n",
+                       encoding="utf-8")
+    env.update(GIT_CONFIG_GLOBAL=str(hostile), GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+
+    def git(*args: str, cwd: Path = repo, data: bytes | None = None) -> bytes:  # a tree's bytes aren't text
+        return subprocess.run(["git", "-C", str(cwd), *args], env=env, check=True, capture_output=True,
+                              input=data).stdout
+
+    subprocess.run(["git", "init", "-q", "--template=", str(repo)], env=env, check=True)
+    blob = git("hash-object", "-w", "--stdin", data=b"only-in-a-tagged-blob\n").decode().strip()
+    git("tag", "only-a-blob", blob)
+    (repo / "a.txt").write_text("in-a-commit\n", encoding="utf-8")
+    git("add", "a.txt")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+        "commit", "-q", "--no-verify", "-m", "a")
+    step = next(s for s in _steps("secrets") if s.get("name", "").startswith("Scan every object"))
+    commands = [line for line in _run_lines(step["run"]) if not line.startswith("scan")]  # up to the scan
+    assert len(commands) == len(_CI_OBJECT_SCAN) - 1
+    runner_temp = tmp_path / "runner"
+    runner_temp.mkdir()
+    subprocess.run(["bash", "-e", "-c", "\n".join(commands)], cwd=repo, env={**env, "RUNNER_TEMP": str(runner_temp)},
+                   check=True, capture_output=True)
+    copies = runner_temp / "objects"
+    objects = git("cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)").decode().split()
+    assert len(objects) == 2 * 4  # the blob, a.txt, its tree and the commit
+    for name, kind in zip(objects[::2], objects[1::2]):
+        assert git("cat-file", "blob", f"HEAD:{name}", cwd=copies) == git("cat-file", kind, name), kind
+    assert git("cat-file", "blob", f"HEAD:{blob}", cwd=copies) == b"only-in-a-tagged-blob\n"
 
 
 @needs_git

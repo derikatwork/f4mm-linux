@@ -74,12 +74,13 @@ jobs:
         # Each object becomes one file of a commit in a new repository, scanned as
         # above, as gitleaks reads each added file whole there (gitleaks stdin cuts
         # its input into pieces). Nothing in the checkout, nor git's settings for
-        # attributes, line endings and hooks, can change the copies, and a failed git
-        # command fails the step, as does an error git prints to gitleaks (scan()).
+        # templates, attributes, line endings and hooks, can change the copies, and
+        # a failed git command fails the step, as does an error git prints to
+        # gitleaks (scan()).
         run: |
           scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
           git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' > "$RUNNER_TEMP/all"
-          git init -q "$RUNNER_TEMP/objects"
+          git init -q --template= "$RUNNER_TEMP/objects"
           while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"
           git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f
           git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects

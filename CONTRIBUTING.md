@@ -13,8 +13,9 @@ could break that promise needs a test that proves it doesn't.
 ## Set up
 
 You need Python 3.11 or newer, git 2.31 or newer, 7-Zip, bsdtar, shellcheck and
-gitleaks 8.19.1 or newer (8.19.0 added the `gitleaks git` command, but it fails in that
-release), plus the libraries Qt needs for the desktop app.
+gitleaks 8.20.0 or newer (8.19.0 added the `gitleaks git` command, but it fails in that
+release, and until 8.20.0 its scan of your staged changes reads the history instead, so
+the commit hook refuses those releases), plus the libraries Qt needs for the desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:
@@ -86,7 +87,7 @@ scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *
 scan gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
   "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
 git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' > "$RUNNER_TEMP/all"
-git init -q "$RUNNER_TEMP/objects"
+git init -q --template= "$RUNNER_TEMP/objects"
 while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"
 git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f
 git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects
@@ -99,15 +100,16 @@ test "$found" = 0 || { echo "::error::$found line(s) in files under 1024 bytes n
 )
 ```
 
-Your own git settings for colour, text conversion, root commits, signatures and merges
-don't change what these checks see. The commit hook scans only your staged changes, as
-`git diff` shows them: it overrides your colour settings and attributes file, also when
-given as `git -c` for the commit, but attributes you set in `.git/info/attributes` can
-still hide a change from it, though not from the block above. gitleaks stops reading at
-the first error git prints, and passes all the same: older git doesn't know an option the
-block uses, and git refuses a repository another user owns unless `safe.directory` names
-it in your git config (the hook doesn't see `git -c`). So the block and the hook fail
-then, saying git printed an error; fix what it shows and run them again.
+Your own git settings for colour, text conversion, root commits, signatures, merges and
+the template folder for new repositories don't change what these checks see. The commit
+hook scans only your staged changes, as `git diff` shows them: it overrides your colour
+settings, attributes file and big-file threshold, also when given as `git -c` for the
+commit, but attributes you set in `.git/info/attributes` can still hide a change from it,
+though not from the block above. gitleaks stops reading at the first error git prints,
+and passes all the same: older git doesn't know an option the block uses, and git refuses
+a repository another user owns unless `safe.directory` names it in your git config (the
+hook doesn't see `git -c`). So the block and the hook fail then, saying git printed an
+error; fix what it shows and run them again.
 
 The tests build fake games, fake Lutris configs and fake mods in temporary folders.
 They never touch your real home folder or games. `QT_QPA_PLATFORM=offscreen` runs the
