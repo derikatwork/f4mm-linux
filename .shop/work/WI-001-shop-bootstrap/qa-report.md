@@ -1437,6 +1437,199 @@ At e00c7fe, CI's object step gave exit 0 on each QA-28 case in 10 runs of 10 (`w
 
 ---
 
+## Round 16: retest of QA-41, QA-43 and QA-44 on ca0b9ea — 2027-01-01
+
+**Build:** **ca0b9ea**, on 555d2e7 (records only) and 282c8f9. ca0b9ea changes 5 files, +233 −54.
+- The commit hook is now a `language: golang` hook. pre-commit builds gitleaks 8.30.1 from its Go module the first time it runs, and puts the build first on the hook's PATH. This is the owner's decision on QA-41 (design.md, "Pre-commit", revised 2027-01-01).
+- `tools/gitleaks-staged.sh` resolves gitleaks once and runs the check and the scan with that file. It also stops at a `.gitleaksignore`, gives the scan gitleaks' own rules, and keeps git's default files and a relative `TMPDIR` out of the check.
+- CONTRIBUTING.md now lists Go, and its block unsets two variables. `tests/test_repo_hygiene.py` has 7 new stand-in test cases and 5 new real-gitleaks cases. Existing tests changed for the pin, `language: golang`, the scan's pinned text and the stand-in gitleaks.
+- I tested it against intake.md and design.md, not against the commit message.
+- Every check ran in clean clones, or in fresh repositories with fresh homes and caches. The main checkout was not moved. Logs are in `$QA_WORK/qa2/w1r14/logs/`, named `w1r14/…` below.
+
+**Summary:**
+- **QA-41: fixed and verified at ca0b9ea. Closed.**
+  - Every route filed under QA-41, in my notes and Security's, tried with real builds, now ends with the hook's own build scanning. A staged token is refused with `leaks found: 1`, and a clean change commits.
+  - A logging wrapper around each of the contributor's gitleaks builds shows that the hook never ran one of them.
+  - The details are in the private note. Security verified it too at ca0b9ea, so its ledger category can now be restored, as `.shop/private/ledger-categories.md` says.
+- **QA-43: fixed and verified, for the hook and for CONTRIBUTING's block. Closed.** The details are in the private note. Security verified it too, and its category can be restored the same way.
+- **QA-44: fixed and verified. Closed.**
+- **3 new findings, all Low:**
+  - **QA-45** (origin 1): [Security] Title withheld until fixed. It is the same defect as Security's SEC-29, which Security found in parallel at ca0b9ea. The details are in the private note.
+  - **QA-46** (origin 2): AC-10 says nothing under `tools/` changed, but `tools/gitleaks-staged.sh` has been new since 282c8f9. My round 15 missed it.
+  - **QA-47** (origin 1): with `GOPROXY=direct`, the hook's gitleaks can't be built, and every commit is refused with Go's "SECURITY ERROR".
+- **1 lead passed privately to Security.** Neither QA nor Security counts it.
+- **Full suite:** `1462 passed, 8 skipped` on 3.11.18 and on 3.13.18 with no gitleaks on PATH, as in CI's test job. `1470 passed` with gitleaks on PATH, in a clone set up as CONTRIBUTING.md says.
+- **Sign-off withheld at ca0b9ea** while QA-45, QA-46 and QA-47 are open.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite (`w1r14/logs/full-suite.txt`) | `python -m pytest -q` in a clean clone of ca0b9ea, with the CI-locked 3.11 and 3.13 environments, then `tests/test_repo_hygiene.py` alone, without and with gitleaks 8.30.1 on PATH | <ul><li>`1462 passed, 8 skipped` in 71.90 s (3.11.18) and 73.09 s (3.13.18).</li><li>Hygiene alone: `101 passed, 8 skipped` without gitleaks and `109 passed` with it, on each.</li><li>The 8 skipped tests are the real-gitleaks tests (3 are older, 5 are new).</li><li>`bethmm` comes from the clone, and `git status` shows 0 changes before and after.</li><li>Round 15 had 1458 tests. 7 stand-in tests and 5 real-gitleaks tests are new: 1458 + 12 = 1470.</li></ul> |
+| CONTRIBUTING.md as written (`w1r14/logs/setup-as-written.txt`) | "Set up" and "Run the checks", in a fresh clone with a fresh home, gitleaks 8.30.1 in `~/.local/bin` and Go on PATH. The `apt`/`dnf` lines weren't run. | <ul><li>venv, `pip install -e '.[gui,dev,gui-dev]' ruff==0.17.8 pre-commit`, `pre-commit install`, ruff, shellcheck: each exits 0.</li><li>pytest: `1470 passed`.</li><li>`pre-commit run --all-files`: every hook `Passed`, exit 0, 0 changes. The gitleaks build ran here.</li><li>A real commit of a staged token is refused with `leaks found: 1`. A clean change commits.</li></ul> |
+| AC-6 (`w1r14/logs/pre-commit-all-files.txt`) | `pre-commit run --all-files` in a clean clone, with a fresh `PRE_COMMIT_HOME` | exit 0 in 39 s. All 9 hooks `Passed`, and 0 changes after. |
+| ruff, shellcheck, actionlint (`w1r14/logs/lint.txt`) | ruff 0.17.8 `check bethmm tests tools`; CI's `shellcheck install.sh tools/gitleaks-staged.sh`; actionlint 1.7.12 | exit 0, exit 0, exit 0 |
+| History (`w1r14/logs/history.txt`) | `git log --format='%G? %GF'` with the project's allowed signers; gitleaks 8.30.1 over `282c8f9..ca0b9ea` | <ul><li>9727b69..ca0b9ea: 32 commits, each `G` with key `SHA256:32dP45eSMmVSt/G/CGvcxl/P+MO3Nwj9xeTh/GSA2wc`.</li><li>`2 commits scanned`, `no leaks found`.</li><li>CI, `requirements/`, `pyproject.toml`, `install.sh` and `bethmm/` are unchanged since 282c8f9.</li></ul> |
+| CONTRIBUTING's block on the real history (`w1r14/logs/block-runs.txt`) | the block as it is at ca0b9ea, in a full clone, with gitleaks 8.30.1 | exit 0: `121 commits scanned`, then the object scan's `1 commits scanned`, `no leaks found` each |
+
+**The first build, through a real `git commit`** (`w1r14/scripts/firstbuild.sh`, `install17.sh`; `w1r14/logs/firstbuild-sysgo.txt`, `install-distro-go.txt`, `install-nogo.txt`, `install-goenv-1.txt`, `install-goenv-2.txt`):
+- **Method:** each case has a fresh home, a fresh `PRE_COMMIT_HOME` and a fresh repository. Each repository holds ca0b9ea's gitleaks hook, copied verbatim from its `.pre-commit-config.yaml`, and its script, installed with `pre-commit install`. The first commit stages a token, which builds the hook's gitleaks. The second commits a clean change.
+- **System Go 1.27.5:**
+  - The token is refused in 24.3 s, and the clean change commits in 0.3 s.
+  - This leaves 26 MB in pre-commit's cache and 182 MB in Go's build cache.
+  - `go version -m` on the build gives `github.com/zricethezav/gitleaks/v8 v8.30.1 h1:PmEvCfVI7ti9dV3s5aMZUY7sS2GxRvG3yzih7E+cS3w=`, the hash sum.golang.org holds for v8.30.1.
+- **Ubuntu 24.04's Go 1.22.2:** 47.2 s. Go fetches the toolchain gitleaks needs. The token is refused and the clean change commits. 24 MB and 191 MB.
+- **Fedora 45's Go 1.27.5:** 40.0 s, with the same results. 27 MB and 197 MB.
+- **Times:** design.md and CONTRIBUTING.md say 23 s, 30 s and "about half a minute". My times are longer, and network speed explains them. The sizes match the docs. This is not a finding.
+- **Each of these refuses the commit, and no commit is made:**
+  - **No Go, offline:** pre-commit can't download Go. It stops with `An unexpected error has occurred: URLError: …`, as design.md's screen text says.
+  - **Go 1.22.2 with `GOTOOLCHAIN=local`**, or `GOTOOLCHAIN=go1.24.0`: pre-commit's `CalledProcessError`, with Go's `requires go >= …`.
+  - **`GOPROXY=off`:** the same, with `module lookup disabled by GOPROXY=off`.
+  - **`GOPROXY=direct`:** the same, with Go's `verifying module: checksum mismatch` and "SECURITY ERROR". This is QA-47, below.
+- **These build the same module and give the same results:** `GOFLAGS=-mod=mod`, and a `GOFLAGS` `-ldflags` that changes only the version label. A direct `go install` under `GOWORK` also builds the real module (`w1r14/logs/gowork-probe.txt`).
+
+**Retest of QA-41, QA-43 and QA-44 through real commits** (`w1r14/scripts/commit17.sh`; `w1r14/logs/qa41-path.txt`, `qa44-retest.txt`, `qa44-retest-tmpdir.txt`, `tripwire-control.txt`, and the private note's logs):
+- **Method:**
+  - Each case is a fresh repository with ca0b9ea's hook and script, installed with `pre-commit install`, sharing the `PRE_COMMIT_HOME` of the first build. Each stages a token or a clean change and runs a real `git commit`.
+  - The harness records the exit code, the commits made, the staged files before and after, and what's left in `TMPDIR`.
+  - Every one of the contributor's gitleaks builds is behind a wrapper that logs each call.
+  - Control: with 282c8f9's hook and script, the wrapper logs the calls, and 8.19.1 is refused with "missed a test secret".
+- **QA-41, gitleaks before 8.20.0 and every other build I have on PATH:** 14 builds, plus none at all. A token gives `leaks found: 1`, a clean change commits, and the wrapper logs 0 calls (30 commits). Before, every build before 8.20.0 was refused, and so was a clean change. 282c8f9's route and its nearby cases are in the private note. All of them give the same results (10 commits, 0 calls).
+- **QA-43:** the route's 4 shapes, and 7 nearby ones, are in the private note. At ca0b9ea each token is refused, as `leaks found: 1` or by the new stop. Each clean change commits, except where the stop is meant to refuse it. With 282c8f9's hook, the same 4 shapes commit the token with `Passed`.
+- **QA-44's three setups, and 9 nearby ones:** a clean change commits, and a token gives `leaks found: 1` (24 commits). With 282c8f9's hook, a clean change is still refused in all three.
+  - `* -diff`, `*.txt -diff` and `*.txt binary` in `~/.config/git/attributes`;
+  - `*.txt diff=hide` with a `textconv` in the global config, which was live (`w1r14/logs/q44-textconv-live.txt`);
+  - `*.txt` and `*` in `~/.config/git/ignore`;
+  - both files under a set `XDG_CONFIG_HOME`;
+  - `TMPDIR=.`, `TMPDIR=rel/t`, a relative `TMPDIR` with a space, an absolute one with spaces, and `TMPDIR=-`.
+  - Nothing is left in the relative `TMPDIR` or in the top folder.
+- **SEC-26, QA-36, QA-38 and QA-39 still hold** (`w1r14/logs/regression-commits.txt`, `regression-commits-redo.txt`):
+  - The guard refuses a token under each of the 7 trace settings that wrote to stderr here, and a clean change under `GIT_TRACE=1`. It also refuses a repository another user owns, with `safe.directory` given only in `GIT_CONFIG_COUNT`.
+  - These give `leaks found: 1`:
+    - the other 5 trace settings, where the guard doesn't trip and the scan finds the token, and a trace file;
+    - the owned repository with a global `safe.directory`;
+    - `-c color.diff=always` and a global `color.ui=always`;
+    - `diff.noprefix`, `diff.mnemonicPrefix`, `diff.relative`, `diff.external` and `GIT_EXTERNAL_DIFF`;
+    - `GIT_DIFF_OPTS`;
+    - `core.bigFileThreshold=1` in the global config, the repository config, `-c` and `GIT_CONFIG_COUNT`;
+    - the 207 KB CSV, with no setting and under `-c core.bigFileThreshold=100k`;
+    - a global `init.templateDir` and `GIT_TEMPLATE_DIR`;
+    - `sh` being bash, `init.defaultBranch=main` and `safe.directory=*`.
+- **`git commit -a`, `git commit <path>`, the same two from a subfolder, a staged commit from a subfolder, and `--amend`** (`w1r14/logs/commit-a-path.txt`), with 8.19.1 first on PATH: each is refused with `leaks found: 1`. The token stays in the file and never reaches `HEAD`.
+- **Every refused case** makes no commit, and the hook leaves nothing in `TMPDIR`.
+
+### QA-45: [Security] Title withheld until fixed
+- **Severity:** Low
+- **Category:** held as private until fixed
+- **Route to:** Developer
+- **Stage of origin:** 1 Design. Security records its SEC-29 as origin 2.
+- **Build:** ca0b9ea
+- **Same defect as SEC-29:** Security found it in parallel on the same day. I found it independently, and reproduced Security's proof through real commits.
+- **Steps, evidence and a fix trial:** in the private note. The fix trial passes every hygiene test.
+- **Linked AC:** AC-2 and AC-6
+- **Status:** Open
+
+### QA-46: [Records] AC-10 says nothing under `tools/` changed, but the branch adds `tools/gitleaks-staged.sh`, and the PR drafts say that diff is empty
+- **Severity:** Low. The AC's intent holds, as no app code changes. But its text, the test plan and the PR drafts no longer match the branch, and Gate 3 checks that row.
+- **Route to:** Developer, or the owner if AC-10 changes
+- **Stage of origin:** 2 Build. 282c8f9 added the script without revising AC-10 or the PR drafts' row. **My round 15 didn't catch it,** though it tested that commit.
+- **Build:** 282c8f9 and ca0b9ea
+- **Steps to reproduce:** `git diff --name-status 9727b69 ca0b9ea -- bethmm install.sh tests tools`
+- **Expected:**
+  - intake.md's AC-10: "nothing under `bethmm/`, `tools/` or `install.sh` changed. The only change under `tests/` is the new `tests/test_repo_hygiene.py`".
+  - pr.md and the revision-2 PR draft: "`git diff 9727b69 --stat -- bethmm tools install.sh` is empty".
+- **Actual** (`w1r14/logs/history.txt`): `A tests/test_repo_hygiene.py` and `A tools/gitleaks-staged.sh`, with 84 lines in `tools/`. design.md's test plan words AC-10 as "touches no app code", which is looser than the AC.
+- **Suggested fix:** reword AC-10 to allow the hook's script under `tools/` (for example: "nothing under `bethmm/` or `install.sh` changed, and under `tools/` only the new `tools/gitleaks-staged.sh`"), with a note on when and why. Then fix the PR drafts' AC-10 row to match. Moving the script out of `tools/` would also close it, but the config, CI's shellcheck line and the tests name that path.
+- **Linked AC:** AC-10
+- **Status:** Open
+
+### QA-47: [Hook] With `GOPROXY=direct`, the hook's gitleaks can't be built: every commit is refused with Go's "SECURITY ERROR"
+- **Severity:** Low.
+  - It needs `GOPROXY=direct`, which some set-ups use. Fedora's Go used it by default until recently, and its `go.env` still says how to go back to it.
+  - Nothing gets through. But no commit can be made at all, the message says the download may have been tampered with, and neither CONTRIBUTING nor the design's screen text covers it.
+- **Route to:** Developer
+- **Stage of origin:** 1 Design.
+  - design.md's "Go's checksum database checks the module" holds.
+  - But the design didn't allow for a direct fetch that no longer matches the database's record, which is what Go gets for v8.30.1 now.
+- **Build:** ca0b9ea, with Go 1.27.5 and pre-commit 4.7.0
+- **Steps to reproduce:**
+  1. Use a fresh home and `PRE_COMMIT_HOME`, with Go on PATH, `GOPROXY=direct` exported, and Go's other settings at their defaults.
+  2. Make a fresh repository with ca0b9ea's gitleaks hook and script, and run `pre-commit install`.
+  3. Stage a clean change (`VALUE = 1` in `settings.py`) and run `git commit -m x`.
+- **Expected:** one of these:
+  - the first commit builds the hook's gitleaks, and the clean change commits;
+  - or, if it can't be built here, a message saying why and what to do (design.md's screen text; CONTRIBUTING's set-up, AC-2).
+- **Actual** (`w1r14/logs/install-goproxy-direct.txt`, `w1r14/inst/goproxy-direct/commit-token.txt`):
+  - exit 1, no commit, for a clean change and for a token alike.
+  - pre-commit prints "An unexpected error has occurred: CalledProcessError" around Go's output: `verifying module: checksum mismatch`, `downloaded: h1:2TwoNN…`, `sum.golang.org: h1:PmEvCf…`. Then "SECURITY ERROR … The bits may have been replaced on the origin server, or an attacker may have intercepted the download attempt."
+  - Every later commit repeats it.
+  - Through the default proxy, the same pin builds `h1:PmEvCf…` (see the first build above).
+- **Suggested fix:**
+  - In CONTRIBUTING's Go paragraph, say that the first build needs Go's module proxy, as Go's default. With `GOPROXY=direct`, build the hook once with `GOPROXY=https://proxy.golang.org pre-commit install-hooks`.
+    - I tried that (`w1r14/logs/qa47-wayout.txt`). It builds `h1:PmEvCf…`. After it, under `GOPROXY=direct`, a clean change commits and a token gives `leaks found: 1`.
+  - Add a screen-text row in design.md.
+- **Linked AC:** AC-2 and AC-6
+- **Status:** Open
+
+**Mutants** (`w1r14/scripts/mutants16.py`, `w1r14/logs/mutants16.txt`): 32 mutants of the script, the hook's config and CONTRIBUTING.md. Each is run against the hygiene tests with no gitleaks on PATH, as in CI's test job, and with gitleaks 8.30.1. The control gives `101 passed, 8 skipped` and `109 passed`, and the clone is clean at the end.
+- **22 killed:**
+  - the `.gitleaksignore` stop removed;
+  - the scan's `--config` or `--gitleaks-ignore-path` dropped;
+  - the check keeping git's variables, your global config, or git's default attributes or ignore file;
+  - the check run in its own folder, or without your variables (282c8f9's two ways);
+  - the scan running bare `gitleaks`;
+  - the check's folder left behind;
+  - the old advice;
+  - `GIT_CONFIG_PARAMETERS` kept;
+  - the hook back to `language: system`;
+  - the pin at 8.19.1, 8.30.0 or `@latest`, or a second dependency;
+  - the block's `unset` line dropped or cut to one variable;
+  - the rules file without the default rules, or allowing everything.
+- **The last two are killed only with gitleaks on PATH.** CI's test job has none, so CI would pass a change that leaves the hook with no rules. See "Test notes".
+- **10 survive:**
+  - **2 equivalent in effect:** `-f` in place of `-e` in the stop; the check running bare `gitleaks`.
+  - **4 not reached by any test:**
+    - the check reading the system config;
+    - its repository made with git's template folder;
+    - the `mktemp` failure message;
+    - the line that makes a relative `TMPDIR` absolute.
+      - ca0b9ea's check no longer changes folder, so `TMPDIR=.` and `rel/t` work without it (4 real commits, `w1r14/logs/s12-equivalent.txt`).
+      - But with a `TMPDIR` starting with `-`, every commit is then refused, clean ones too ("Couldn't make a folder for the check"), where ca0b9ea commits (`w1r14/logs/s12-dash.txt`).
+      - Security's note pointed me to it. I first had it as equivalent.
+  - **1 config change:** a `language_version` for the hook. It fails closed, because pre-commit downloads that Go and the build stops.
+  - **3 CONTRIBUTING sentences:** the Go package in the Ubuntu line, Go in the list of what you need, and "The commit hook doesn't use your gitleaks". No test reads them.
+
+### Test notes (round 16, not findings)
+- **CI never runs the 8 real-gitleaks tests** (3 before this round). Mutants S5 and S6 show what that costs: a rules file that finds nothing passes CI's tests. Giving the test job the checksum-checked gitleaks download the secrets job already has would run them. This is an enhancement idea, as in rounds 14 and 15.
+- **Go must stay on PATH for every commit, not just the first** (`w1r14/logs/nogo-after-build.txt`). After a build with Go on PATH, a commit from a PATH without `go` makes pre-commit start a new install. It tries to download Go, and offline the commit is refused with the URLError. CONTRIBUTING lists Go as needed, so I don't count it. A line saying Go must stay installed would help.
+- **`pre-commit autoupdate`** (`w1r14/logs/autoupdate.txt`) leaves the local gitleaks pin alone and moves shellcheck-py from v0.11.0.1 to v0.12.0.1. The hygiene tests tie the gitleaks pin to CI's release, so a hand change to one is caught.
+- **A changed pin** (`w1r14/logs/changed-pin.txt`):
+  - At 8.19.1, pre-commit builds that release, and the check refuses it with "missed a test secret". The advice then to run the hook through pre-commit doesn't fit.
+  - At 8.20.0, it works.
+  - In both, the hygiene test fails, as the pin must match CI.
+- **design.md's measured line says Ubuntu's Go 1.22.2 "fetches the Go 1.24.11 toolchain".** The binary it built here records go1.26.12 (`go version` on the hook's build, in the Ubuntu case above). Security's note says the same. The fix for QA-47 could correct that line too.
+- **`go clean -cache` after the build** doesn't affect the hook (`w1r14/logs/after-go-clean-cache.txt`).
+- **A harness slip of mine:** two of my set-up steps wrote two settings into this container's own `~/.gitconfig` (a `textconv` driver and `safe.directory=*`) for a short time. I removed them, and the file before the revert is in `w1r14/logs/root-gitconfig-before-revert.txt`. Every commit case runs with its own home, so none read them. The two cases whose set-up went to the wrong file were run again with the set-up in the case's home (`regression-commits-redo.txt`).
+
+### Not run (round 16)
+- **A full build that fetches every dependency from its source, with Go's checksum database turned off:** not run, because the network policy refuses the hosts some of gitleaks' dependencies come from (go.googlesource.com, gopkg.in, go4.org, dario.cat). I didn't work around it. With the database on, the build stops before that (QA-47).
+- **pre-commit's own Go download:** not run, as go.dev is refused here, as design.md says.
+- **A real GitHub Actions run:** not run, as there is no runner. `ci.yml` is unchanged since 282c8f9.
+- **Other git releases:** not run. Only git 2.43.0 is installed.
+- **A system-wide gitattributes file, and `apt`/`dnf` installs:** not run, as they would change this container's system files.
+
+### Result (round 16)
+
+- **Open:**
+  - QA-45 (Low, private, origin 1), found at ca0b9ea. It is the same defect as Security's SEC-29.
+  - QA-46 (Low, origin 2), in the branch since 282c8f9;
+  - QA-47 (Low, origin 1), found at ca0b9ea.
+- **Closed:**
+  - QA-44, fixed and verified at ca0b9ea;
+  - QA-41 and QA-43, fixed and verified at ca0b9ea, by QA and by Security. Their ledger category can now be restored, as `.shop/private/ledger-categories.md` says.
+  - Still closed: QA-36, QA-37, QA-38 and QA-39, and SEC-26's routes. Also the earlier items, as in round 15.
+- **Verdict on ca0b9ea: sign-off withheld.** QA-45, QA-46 and QA-47 are open.
+
+---
+
 ## Enhancement ideas (not defects)
 
 - **`enable`/`disable` wording on a failed deploy:** when a mod is enabled in the manifest but the subsequent deploy fails (e.g. read-only Data), the CLI prints `Enabled 'M2'` *before* the `! failed: link …` lines. The state is consistent and `verify` catches it, but leading with a success word then failing (exit 1) reads oddly. Consider deferring the success line until the deploy completes, or prefixing with "enabled in list; deploy incomplete".
