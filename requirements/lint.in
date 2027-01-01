@@ -1,0 +1,2 @@
+# The linter CI runs; keep its version the same as in .pre-commit-config.yaml and CONTRIBUTING.md.
+ruff==0.17.8

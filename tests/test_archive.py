@@ -208,6 +208,31 @@ def test_backslash_separators_become_folders(tmp_path):
     assert result.files == ["Data/BackslashMod.esp", "Data/Textures/a.dds", "Data/Textures/b.dds"]
 
 
+
+@needs_7z
+@pytest.mark.parametrize("listing", ["as made", "reversed"])
+def test_backslash_folders_are_spelt_the_same_whatever_order_the_disk_lists_them(tmp_path, monkeypatch, listing):
+    """The spelling of a folder the names differ on only in case came from
+    whichever name os.walk listed first, which depends on the filesystem: ext4
+    lists by hash, so CI's runner made data/textures where others made
+    Data/Textures (DEV-2)."""
+    src = tmp_path / "win.zip"
+    with zipfile.ZipFile(src, "w") as zf:
+        for name in ("Data\\BackslashMod.esp", "Data\\Textures\\a.dds", "data\\textures\\b.dds"):
+            info = zipfile.ZipInfo(name)
+            info.create_system = 0
+            zf.writestr(info, b"x")
+    walk = archive.os.walk
+
+    def listed(top, *args, **kwargs):
+        for dirpath, dirnames, filenames in walk(top, *args, **kwargs):
+            yield dirpath, dirnames, filenames[::-1] if listing == "reversed" else filenames
+
+    monkeypatch.setattr(archive.os, "walk", listed)
+    result = extract_archive(src, tmp_path / "out")
+    assert result.files == ["Data/BackslashMod.esp", "Data/Textures/a.dds", "Data/Textures/b.dds"]
+
+
 @needs_7z
 def test_backslash_traversal_refuses_the_archive(tmp_path):
     src = tmp_path / "evil.zip"

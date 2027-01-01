@@ -1,0 +1,7 @@
+# What CI needs: the app's dependencies and extras gui, dev and gui-dev, and its
+# build backend (pyproject.toml), so nothing is fetched without a hash.
+PyYAML>=5.4
+PySide6-Essentials==6.12.1
+pytest>=7
+pytest-qt>=4
+setuptools>=64

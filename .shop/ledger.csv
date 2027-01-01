@@ -1,0 +1,120 @@
+timestamp,work_item,event,stage,severity,category,origin,count,note
+2026-12-25T03:31:00,WI-001,gate_pass,gate1,,,,0,scope set unattended; 5 assumptions for the owner in intake.md
+2026-12-25T03:38:00,WI-001,gate_pass,gate2,,,,0,design approved by assumption; see design.md
+2026-12-25T03:41:12,WI-001,finding,review,Medium,no-backup,pre-existing,1,DBA-1 (DBA baseline)
+2026-12-25T03:41:12,WI-001,finding,review,Low,unbounded-growth,pre-existing,1,DBA-2 (DBA baseline)
+2026-12-25T03:41:12,WI-001,finding,review,Low,missing-constraint,pre-existing,1,DBA-3 (DBA baseline)
+2026-12-25T03:45:10,WI-001,finding,ux,Medium,contrast,pre-existing,1,UX-1
+2026-12-25T03:45:10,WI-001,finding,ux,Low,contrast,pre-existing,1,UX-2
+2026-12-25T03:45:10,WI-001,finding,ux,Medium,error-state,pre-existing,1,UX-3
+2026-12-25T03:45:10,WI-001,finding,ux,Low,truncated-text,pre-existing,1,UX-4
+2026-12-25T03:45:10,WI-001,finding,ux,Low,empty-state,pre-existing,1,UX-5
+2026-12-25T03:45:10,WI-001,finding,ux,Low,accessible-name,pre-existing,1,UX-6
+2026-12-25T03:45:10,WI-001,finding,ux,Low,responsive,pre-existing,1,UX-7
+2026-12-25T03:45:10,WI-001,first_pass,ux,,,,7,baseline review of main (Designer)
+2026-12-25T03:45:10,WI-001,finding,review,Low,unoptimized-asset,pre-existing,1,ART-1
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-license,pre-existing,1,REPO-1 public repo with no license
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-ci,pre-existing,1,REPO-2 no CI or pre-commit checks
+2026-12-25T03:45:10,WI-001,finding,review,Medium,missing-security-policy,pre-existing,1,REPO-3 no private vulnerability reporting route
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-asset-record,pre-existing,1,REPO-4 no record of image sources and licenses
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-type-check,pre-existing,1,REPO-5 no type checker; mypy reports 166 errors
+2026-12-25T03:45:10,WI-001,finding,review,Low,missing-formatter,pre-existing,1,REPO-6 no formatter; 54 of 58 files differ from ruff format
+2026-12-25T03:55:00,WI-001,finding,security,Critical,private,pre-existing,1,SEC-1
+2026-12-25T03:55:01,WI-001,finding,security,Medium,private,pre-existing,1,SEC-2
+2026-12-25T03:55:02,WI-001,finding,security,Low,private,pre-existing,1,SEC-3
+2026-12-25T03:55:03,WI-001,finding,security,Low,private,pre-existing,1,SEC-4
+2026-12-25T03:55:04,WI-001,finding,security,Low,private,pre-existing,1,SEC-5
+2026-12-25T03:55:05,WI-001,finding,security,Low,private,pre-existing,1,SEC-6
+2026-12-25T03:55:10,WI-001,first_pass,security,,,,6,baseline review of main
+2026-12-25T03:50:00,WI-001,finding,qa,Critical,private,pre-existing,1,QA-3 (to Security)
+2026-12-25T03:50:01,WI-001,finding,qa,Low,purge-residue,pre-existing,1,QA-1 purge leaves empty plugins.txt and created dir
+2026-12-25T03:50:02,WI-001,finding,qa,Low,unicode-normalization,pre-existing,1,QA-2 mod names not NFC/NFD normalized
+2026-12-25T03:50:03,WI-001,first_pass,qa,,,,3,baseline review of main
+2026-12-25T07:19:18,WI-001,finding,review,Low,failing-check,6,1,"DEV-1 found by the Developer re-running Gate 3: pre-commit failed on committed evidence files (the first run predated tracking them)"
+2026-12-25T07:42:12,WI-001,finding,qa,Low,test-gap,2,1,QA-12 hygiene test doesn't check CI runs on Ubuntu 24.04 (AC-5)
+2026-12-25T08:28:35,WI-001,gate_pass,gate3,,,,0,"QA and Security signed off; evidence in pr.md, run on b525b76"
+2026-12-25T08:28:35,WI-001,pr_submitted,gate3,,,,1,revision 1
+2026-12-25T08:46:40,WI-001,pr_decision,gate4,,denied,,5,review-1: 5 of 8 Gate 4 items failed (6 denial items)
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,High,Security,,1,tracked .shop files disclose specifics of 1 unfixed private finding (details private)
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Medium,Documentation,,1,CONTRIBUTING apt gitleaks is 8.16 on Ubuntu 24.04: secret-scan command and pre-commit hook fail
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Medium,Process,,1,Designer and Security sign-offs not recorded in their own reports; UX items still Open
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Process,,1,ledger logs SEC-6 CI half as pre-existing and has no gate_fail for Gate 3
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Tests,,1,hash-lock hygiene test passes an unhashed --no-deps install from PyPI
+2026-12-25T08:46:40,WI-001,denial_reason,gate4,Low,Code quality,,1,evidence scripts hard-code the checkout path; ux_more.py unreadable
+2026-12-25T03:55:06,WI-001,finding,security,Low,private,1,1,"SEC-6, the half in this item's first ci.yml (2137c79): fixed in round 1, verified by Security. Recorded at review 1's request; the SEC-6 row above is the other half"
+2026-12-25T07:19:18,WI-001,gate_fail,gate3,,,,1,"Developer's Gate 3 run: pre-commit failed on committed evidence files (DEV-1). Recorded at review 1's request"
+2026-12-25T07:42:12,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off while QA-12 was open. Recorded at review 1's request"
+2026-12-25T12:20:00,WI-001,finding,security,Low,information-disclosure,6,1,SEC-14
+2026-12-25T12:20:01,WI-001,finding,security,Low,integrity-check,2,1,SEC-15
+2026-12-25T12:20:02,WI-001,finding,security,Low,private,2,1,SEC-16
+2026-12-25T12:20:12,WI-001,gate_fail,gate3,,,,3,"Security withheld its revision-2 sign-off while SEC-14 to SEC-16 were open"
+2026-12-25T12:33:24,WI-001,finding,qa,Low,test-gap,2,1,QA-17 hash-lock test missed pip3 and pip -q install spellings (same defect as SEC-16; fixed in ea3e66d and verified by QA)
+2026-12-25T12:33:24,WI-001,finding,qa,Low,docs,2,1,QA-18 docs say gitleaks 8.19 or newer but 8.19.0 fails the scan and the hook
+2026-12-25T12:33:24,WI-001,finding,qa,Low,test-gap,2,1,QA-19 (to Security)
+2026-12-25T12:33:24,WI-001,gate_fail,gate3,,,,2,"QA withheld its revision-2 sign-off while QA-18 and QA-19 were open"
+2026-12-25T12:40:19,WI-001,finding,security,Low,private,2,1,SEC-17
+2026-12-25T12:40:20,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 4cdf796 while SEC-17 was open"
+2026-12-25T13:06:00,WI-001,finding,qa,Low,test-gap,2,1,QA-20 (to Security)
+2026-12-25T13:06:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on a99ad83 while QA-20 was open"
+2026-12-25T17:00:00,WI-001,finding,qa,Low,test-gap,2,1,QA-23 (to Security)
+2026-12-25T17:00:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on d0c3e08 while QA-23 was open"
+2026-12-25T17:28:07,WI-001,gate_fail,gate3,,,,1,"Security withdrew its sign-off (given on a99ad83) while QA-23 was open at d0c3e08"
+2026-12-25T17:43:14,WI-001,finding,qa,Low,test-gap,2,1,QA-24 hygiene test reads only part of CI's triggers (filters and pull_request_target pass)
+2026-12-25T17:43:14,WI-001,finding,qa,Low,test-gap,2,1,QA-25 hygiene test doesn't check that each test leg runs its own Python
+2026-12-25T17:43:14,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on 10c017b while QA-24 and QA-25 were open"
+2026-12-26T03:01:00,WI-001,finding,qa,Low,test-gap,2,1,QA-26 (to Security)
+2026-12-26T03:01:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on de326b1 while QA-26 was open (QA-24 and QA-25 closed)"
+2026-12-26T03:26:48,WI-001,finding,security,Low,check-bypass,2,1,SEC-21
+2026-12-26T03:26:49,WI-001,gate_fail,gate3,,,,2,"Security withdrew its sign-off (given on de326b1, where QA-26 already was) and withheld it on e8c7ab1 while QA-26 (partly fixed) and SEC-21 are open"
+2026-12-26T03:45:06,WI-001,gate_fail,gate3,,,,2,"Security withheld its sign-off on 57c47a8 while QA-26 and SEC-21 were open (both partly fixed)"
+2026-12-26T07:56:13,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on e00c7fe while SEC-21 was open (partly fixed)"
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on e8c7ab1 while QA-26 was open (not verified; shapes also found by Security)"
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on 57c47a8 while QA-26 was open (second failed retest; shapes also found by Security)"
+2026-12-26T08:42:13,WI-001,finding,qa,Low,check-bypass,2,1,QA-28 (to Security)
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on e00c7fe while QA-28 was open (QA-26 verified)"
+2026-12-26T08:42:13,WI-001,finding,qa,Low,docs,2,1,QA-33 CONTRIBUTING's checks leave out the step bf0c9dc adds to CI's secrets job
+2026-12-26T08:42:13,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on bf0c9dc while QA-28 and QA-33 were open (QA-26 verified at e00c7fe)"
+2026-12-26T13:31:24,WI-001,finding,qa,Low,private,2,1,QA-36 (to Security)
+2026-12-26T13:31:24,WI-001,finding,qa,Low,docs,2,1,"QA-37 the comments in .pre-commit-config.yaml and ci.yml say a commit that passes pre-commit passes CI, but pre-commit runs no tests"
+2026-12-26T13:31:24,WI-001,gate_fail,gate3,,,,2,"QA withheld its sign-off on f527b53 while QA-36 and QA-37 were open (QA-28 and QA-33 verified)"
+2026-12-31T16:11:33,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on bb6d668 while QA-36 is open (partly fixed)"
+2026-12-31T16:54:30,WI-001,finding,security,Low,private,2,1,SEC-26
+2026-12-31T16:54:31,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on f59573c while SEC-26 is open (QA-36's HC, SIG and MRG verified)"
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-38 (to Security)
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-39 (to Security)
+2026-12-31T17:08:00,WI-001,finding,qa,Low,private,2,1,QA-41 (to Security)
+2026-12-31T17:08:01,WI-001,gate_fail,gate3,,,,5,"QA withheld its sign-off on bb6d668 while QA-36 (3 cases, found by Security), QA-37, QA-38, QA-39 and QA-41 were open"
+2026-12-31T17:08:02,WI-001,gate_fail,gate3,,,,5,"QA withheld its sign-off on f59573c while QA-37, QA-38, QA-39, QA-41 and SEC-26 are open (QA-36 verified)"
+2026-12-31T21:20:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on ad0fa11 while QA-41 is open (SEC-26, QA-38 and QA-39 verified)"
+2026-12-31T21:40:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 318da25 while QA-41 is open (SEC-26, QA-38 and QA-39 still hold)"
+2026-12-31T21:40:00,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on ad0fa11 while QA-41 is open (QA-37, QA-38 and QA-39 verified; QA's SEC-26 routes caught)"
+2026-12-31T21:40:01,WI-001,gate_fail,gate3,,,,1,"QA withheld its sign-off on 318da25 while QA-41 is open (one case remains)"
+2026-12-31T22:25:00,WI-001,gate_fail,gate3,,,,1,"Security withheld its sign-off on 282c8f9 while QA-41 is open (retest round 3 of 3 failed; SEC-26, QA-38 and QA-39 still hold)"
+2026-12-31T22:44:00,WI-001,finding,qa,Low,private,2,1,"QA-43 [Security] Title withheld until fixed"
+2026-12-31T22:44:01,WI-001,finding,qa,Low,false-refusal,2,1,"QA-44 the commit hook's new check refuses every commit under a global git attributes or ignore file in git's default place that covers .txt files, or a relative TMPDIR, and twice blames gitleaks"
+2026-12-31T22:44:02,WI-001,gate_fail,gate3,,,,3,"QA withheld its sign-off on 282c8f9 while QA-41, QA-43 and QA-44 are open (QA-41 retest round 3 of 3 failed: a new route remains; the older cases are closed)"
+2027-01-01T05:56:00,WI-001,finding,security,Low,private,2,1,"SEC-29 [Security] Title withheld until fixed"
+2027-01-01T05:56:01,WI-001,finding,security,Low,private,1,1,"SEC-30 [Security] Title withheld until fixed"
+2027-01-01T05:56:02,WI-001,gate_fail,gate3,,,,2,"Security withheld its sign-off on ca0b9ea while SEC-29 and SEC-30 are open (QA-41, QA-43 and QA-44 verified; SEC-26, QA-38 and QA-39 still hold)"
+2027-01-01T06:10:00,WI-001,finding,qa,Low,private,1,1,"QA-45 [Security] Title withheld until fixed (the same defect as SEC-29)"
+2027-01-01T06:10:01,WI-001,finding,qa,Low,docs,2,1,"QA-46 AC-10 says nothing under tools/ changed, but the branch adds tools/gitleaks-staged.sh (since 282c8f9), and the PR drafts say that diff is empty"
+2027-01-01T06:10:02,WI-001,finding,qa,Low,false-refusal,1,1,"QA-47 with GOPROXY=direct the hook's gitleaks can't be built, and every commit is refused with Go's SECURITY ERROR"
+2027-01-01T06:10:03,WI-001,gate_fail,gate3,,,,3,"QA withheld its sign-off on ca0b9ea while QA-45, QA-46 and QA-47 are open (QA-41, QA-43 and QA-44 verified; SEC-26, QA-36, QA-38 and QA-39 still hold)"
+2027-01-01T14:49:00,WI-001,finding,qa,Low,test-gap,2,1,"QA-48 the test that says the commit hook runs the gitleaks file it checked still passes when the hook runs another gitleaks first on PATH (its mutant commits a staged token)"
+2027-01-01T14:49:01,WI-001,finding,qa,Low,docs,1,1,"QA-49 design.md's screen text leaves out the commit hook's ""git printed an error"" message (since 3bb255e) and CI's new SHA-256 error"
+2027-01-01T14:49:02,WI-001,finding,qa,Low,false-refusal,2,1,"QA-50 a PATH ending in "":"" loses its last, empty entry in the commit hook, so the release in the top folder is refused with a message naming it as another gitleaks"
+2027-01-01T14:49:03,WI-001,gate_fail,gate3,,,,3,"QA withheld its sign-off on f24f778 while QA-48, QA-49 and QA-50 are open (QA-45, QA-46 and QA-47 verified; SEC-26, QA-36, QA-38, QA-39, QA-41, QA-43 and QA-44 still hold)"
+2027-01-01T15:05:00,WI-001,finding,security,Low,test-gap,2,1,"SEC-31 SEC-30's regression test fails about 1 run in 50: its random password sometimes starts with x, which gitleaks' own curl-auth-user rule allows"
+2027-01-01T15:05:01,WI-001,finding,security,Low,test-gap,2,1,"SEC-32 the test that the commit hook looks past other gitleaks still passes when the hook runs the first one on PATH (the same defect as QA-48)"
+2027-01-01T15:05:02,WI-001,finding,security,Low,integrity-check,1,1,"SEC-33 nothing automatic checks the ARM64 pins: a wrong ARM64 digest in tools/gitleaks-staged.sh or ARM64 checksum in CONTRIBUTING.md passes CI and every test"
+2027-01-01T15:05:03,WI-001,finding,security,Low,false-refusal,2,1,"SEC-34 the commit hook finds the gitleaks release in a PATH folder whose name holds = but can't run it, so every commit is refused with git's usage text"
+2027-01-01T15:05:04,WI-001,finding,security,Low,private,2,1,"SEC-35 [Security] Title withheld until fixed"
+2027-01-01T15:05:05,WI-001,finding,security,Low,private,2,1,"SEC-36 [Security] Title withheld until fixed"
+2027-01-01T15:05:06,WI-001,gate_fail,gate3,,,,6,"Security withheld its sign-off on f24f778 while SEC-31 to SEC-36 are open (SEC-29 with QA-45, and SEC-30, verified; QA-41, QA-43, QA-44, SEC-15, SEC-16, SEC-17, SEC-26, QA-36, QA-38 and QA-39 still hold)"
+2027-01-01T16:00:00,WI-001,finding,security,Low,false-refusal,2,1,"SEC-37 CONTRIBUTING's secret-check block, run outside the top folder or with gitleaks as an alias or function, refuses the right release with a message blaming the gitleaks on PATH"
+2027-01-01T16:00:01,WI-001,finding,security,Low,test-gap,2,1,"SEC-38 nothing pins the gitleaks hook's stages or the config's default_stages and default_install_hook_types, so a one-line edit stops the commit-time scan with every test passing"
+2027-01-01T16:00:02,WI-001,gate_fail,gate3,,,,3,"Security withheld its sign-off on 5073d54 while SEC-36, SEC-37 and SEC-38 are open (SEC-31, SEC-32 with QA-48, SEC-33, SEC-34 and SEC-35 verified; SEC-36 retest 1 of 3 failed; SEC-15, SEC-16, SEC-17, SEC-26, SEC-29, SEC-30, QA-36, QA-38, QA-39, QA-41, QA-43 and QA-44 still hold)"
+2027-01-01T16:21:00,WI-001,finding,qa,Low,false-refusal,2,1,"QA-51 run from a subfolder, or with gitleaks as an alias, CONTRIBUTING's secret block refuses the release with a message naming it as not the one CI runs (the same defect as SEC-37, found independently)"
+2027-01-01T16:21:01,WI-001,finding,qa,Low,flaky-test,2,1,"QA-52 the SEC-26 hook test under GIT_TRACE fails in 4 of 163 runs with the release on PATH, because gitleaks sometimes reads the staged token before git's trace stops it (the hook refuses every time; the assertion is unchanged since 3bb255e)"
+2027-01-01T16:21:02,WI-001,gate_fail,gate3,,,,3,"QA withheld its sign-off on 5073d54 while QA-49, QA-51 and QA-52 are open (QA-48 and QA-50 verified, QA-48 with the test's own helpers as the mutant run was refused; QA-49 retest 1 of 3 failed: the LFS ::error:: has no row; SEC-26, QA-36, QA-38, QA-39, QA-41, QA-43, QA-44, QA-45, QA-46 and QA-47 still hold)"
+2027-01-01T18:59:36,WI-001,finding,review,Low,flaky-test,pre-existing,1,"DEV-2 found by CI's first run on PR 6: bethmm/archive.py's _split_backslash_names takes its renames in the order os.walk lists them, so on ext4 a backslash-named zip gives data/textures where the test expects Data/Textures; test_backslash_separators_become_folders fails on CI and passes here"

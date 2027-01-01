@@ -1,0 +1,42 @@
+# Checks that run on every commit. Set up once with:
+#   .venv/bin/pre-commit install
+# and run them on everything with:
+#   .venv/bin/pre-commit run --all-files
+# CI (.github/workflows/ci.yml) runs the same lint and shell checks, and scans the whole
+# history for secrets, but not the file checks from pre-commit-hooks below. It also runs
+# the full test suite, which these don't, so a commit that passes here can still fail
+# there. CONTRIBUTING.md ("Run the checks") shows how to run all of them.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-added-large-files
+        args: [--maxkb=500]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+  # Secret scanning runs only the gitleaks file CI runs, from gitleaks' release, found on
+  # your PATH by its SHA-256. Install it as CONTRIBUTING.md ("Set up") shows: a distro's
+  # package or another build of the same release isn't that file.
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secret scan of the staged changes)
+        # The script scans your staged changes with git settings and gitleaks rules that
+        # yours can't override (its comments say which, and why).
+        entry: sh tools/gitleaks-staged.sh
+        language: system
+        pass_filenames: false
+        # run it for every commit: pre-commit would skip it when no regular file is
+        # staged, such as a commit of symbolic links only
+        always_run: true
