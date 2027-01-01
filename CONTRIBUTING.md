@@ -12,27 +12,23 @@ could break that promise needs a test that proves it doesn't.
 
 ## Set up
 
-You need Python 3.11 or newer, git 2.31 or newer, Go, 7-Zip, bsdtar, shellcheck and
-gitleaks 8.20.0 or newer, plus the libraries Qt needs for the desktop app.
-
-The commit hook doesn't use your gitleaks. The first time it runs, pre-commit builds the
-hook's own with Go, at the release CI uses. That needs the network, takes about half a
-minute, and leaves about 200 MB in Go's build cache (`go clean -cache` empties it). Until
-8.20.0, gitleaks scans the history when asked for your staged changes, and a version
-manager can pick a different gitleaks in each folder, so the hook runs only the one it
-built. Your gitleaks runs the secret checks below, as CI does.
+You need Python 3.11 or newer, git 2.31 or newer, curl, 7-Zip, bsdtar, shellcheck, the
+gitleaks release CI uses (below), and the libraries Qt needs for the desktop app.
 
 ```bash
 # Ubuntu 24.04 and newer:
-sudo apt install python3-venv golang-go 7zip libarchive-tools shellcheck libxcb-cursor0
-# Fedora (its gitleaks package is 8.30.1, the version CI uses):
-sudo dnf install python3 golang 7zip bsdtar ShellCheck gitleaks xcb-util-cursor xcb-util-wm
+sudo apt install python3-venv curl 7zip libarchive-tools shellcheck libxcb-cursor0
+# Fedora:
+sudo dnf install python3 curl 7zip bsdtar ShellCheck xcb-util-cursor xcb-util-wm
 ```
 
-Ubuntu 24.04's own gitleaks package is 8.16, which is too old: the secret checks below
-stop with `unknown command "git"`. Install the release CI uses instead,
-checked against its checksum (for x86-64 PCs; on other processors, take the matching
-file from the release page and check it against the release's checksums file):
+The commit hook runs only the gitleaks CI runs: the file from gitleaks 8.30.1's release
+page, which it finds on your PATH by its checksum. A distro's gitleaks package, even of
+8.30.1, is another build and can find other secrets, and until 8.20.0 gitleaks scans the
+history when asked for your staged changes. So on Fedora too, install the release CI uses,
+checked against its checksum, with this block. It is for x86-64 PCs. On an ARM64 PC, put
+`arm64` for `x64` in the file's name, all three times, and the checksum
+`e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080` for the one shown:
 
 ```bash
 (
@@ -112,7 +108,7 @@ Your own git settings for colour, text conversion, root commits, signatures, mer
 the template folder for new repositories don't change what these checks see. The commit
 hook scans only your staged changes, as `git diff` shows them: it overrides your colour
 settings, attributes file and big-file threshold, also when given as `git -c` for the
-commit, but attributes you set in `.git/info/attributes`, or in a `.gitattributes` you
+commit, and ignores a tree named in `GIT_ATTR_SOURCE`, but attributes you set in `.git/info/attributes`, or in a `.gitattributes` you
 add (the tests refuse one), can still hide a change from it, though not from the block
 above. gitleaks' rules are its own in both: they ignore `GITLEAKS_CONFIG` and
 `GITLEAKS_CONFIG_TOML`, and the hook ignores a `.gitleaks.toml` in your checkout and

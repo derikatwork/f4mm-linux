@@ -10,7 +10,7 @@ so most of the app-design sections below are "none".
   3. makes a change, and the hooks run on each commit;
   4. opens a PR, which pre-fills the checklist;
   5. CI runs lint, the secret scan and the tests.
-  - Where it can go wrong: Go isn't installed. pre-commit then tries to download one for the hook's build, and without the network the commit stops with pre-commit's own error. CONTRIBUTING.md names the Go package for each distro. (Until revision 2's QA-41 fix, this was gitleaks not being installed.)
+  - Where it can go wrong: gitleaks' own 8.30.1 release isn't on PATH. A distro's package, a version manager's shim or another build doesn't count. The hook then refuses every commit and names the gitleaks it found, and CONTRIBUTING.md gives the install block, which checks the download's checksum.
 - **Security researcher:** reads SECURITY.md and uses Security tab → Report a vulnerability. The issue chooser also links to that form, so nobody has to file a public issue first.
 - **Bug reporter:** opens New issue and gets the bug form. It asks for the game, the Lutris type, the distro, the app version, steps and the log, all with plain-language hints.
 
@@ -22,9 +22,11 @@ None: no app screens change. The GitHub forms are laid out by GitHub. Their fiel
 | --- | --- | --- |
 | Issue chooser | contact link | "Report a security problem privately" / "Please don't open a public issue for security problems. See SECURITY.md." |
 | Bug form | intro | "Thanks for reporting! The details below help us reproduce the problem. **Security problem?** Please don't file it here: see SECURITY.md." |
-| Pre-commit | Go missing and no network | pre-commit's own message, "An unexpected error has occurred: URLError: …", and the commit doesn't go through; CONTRIBUTING.md gives the install command |
+| Pre-commit | no gitleaks on PATH | "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as CONTRIBUTING.md shows, then commit again" |
+| Pre-commit | gitleaks on PATH, but none of them the release's file | "The first gitleaks on your PATH, <its path>, isn't the one CI runs (gitleaks 8.30.1 as released), and neither is any other there. Install that one as CONTRIBUTING.md shows, then commit again" |
+| Pre-commit | a processor the release has no file for | "The commit hook runs gitleaks 8.30.1 as released for x86-64 and ARM64 PCs, and this one is <uname -m>" |
+| Pre-commit | TMPDIR can't be used | mktemp's own error, then "Couldn't make a folder for gitleaks' rules (above): TMPDIR is "<TMPDIR>"" |
 | Pre-commit | a `.gitleaksignore` in the checkout | "There is a .gitleaksignore in the top folder. gitleaks reads it, so it could hide a secret. Move it away, then commit again" |
-| Pre-commit | a gitleaks that misses a staged test secret (only when the script is run outside pre-commit) | "This gitleaks missed a test secret staged for it, so it would miss yours." then "Until 8.20.0, gitleaks scans the history here, not your staged changes ("gitleaks version" printed "…"). Run the hook through pre-commit, which builds its own gitleaks, as CONTRIBUTING.md shows" |
 
 ## Text-handling rules (fields that are searched, sorted, compared or unique)
 None: this item adds no app input fields.
@@ -43,9 +45,10 @@ None changed. The app keeps the Qt Fusion palette it already uses; the Designer'
   - `persist-credentials: false`;
   - no `pull_request_target`, and no untrusted `${{ }}` expressions inside `run:`.
 - **Pre-commit:** the pre-commit-hooks basics, ruff-check 0.17.8 and shellcheck-py 0.11.0.1.
-  - **gitleaks (revised 2027-01-01, owner's decision on QA-41):** the hook is a local `language: golang` hook with `additional_dependencies: ["github.com/zricethezav/gitleaks/v8@v8.30.1"]`. pre-commit builds that release once, with the contributor's Go (or one it downloads when there is none), and puts it first on the hook's PATH. Go's checksum database checks the module. The first design ran the contributor's gitleaks (`language: system`) to spare contributors a Go toolchain; three retests of QA-41 showed that the contributor's environment (PATH, a version manager's pin or variable, a relative PATH entry) can hand the hook a gitleaks that reads the history, so the owner chose the pinned build (swarm note in `.shop/private/`).
-  - `tools/gitleaks-staged.sh` still stages a test secret first and scans only if gitleaks finds it, running the same file from the same folder with the same variables (less git's own). It gives gitleaks its own rules (`--config` with `[extend] useDefault = true`), stops at a `.gitleaksignore` in the checkout (QA-43), and keeps the check clear of git's default attributes and ignore files and a relative TMPDIR (QA-44).
-  - Measured: the first commit takes 23 s with Fedora 45's Go 1.27.5 and 30 s with Ubuntu 24.04's Go 1.22.2 (which fetches the Go 1.24.11 toolchain gitleaks needs from the module proxy), and leaves about 25 MB in pre-commit's cache and 190 MB in Go's build cache. Not run: pre-commit's own Go download, as go.dev isn't reachable from the shop's container.
+  - **gitleaks (revised twice on 2027-01-01, the owner's decisions on QA-41 and then on SEC-29, SEC-30 and QA-47):** the hook is a local `language: system` hook. `tools/gitleaks-staged.sh` runs only the file in gitleaks' 8.30.1 release for the machine's processor (x86-64 or ARM64), known by its SHA-256, wherever it is on PATH, and refuses every commit while there is none. CI's secret-scan job fails if the script's x86-64 digest isn't the file it downloads and checks. The ARM64 digest is the file in the release's ARM64 archive, checked against the release's checksums file.
+  - Why: three retests of QA-41 showed that the contributor's environment (PATH, a version manager's pin or variable, a relative PATH entry) can hand the hook a gitleaks that reads the history (swarm note in `.shop/private/`). The first revision had pre-commit build the release with Go (`language: golang`). But Go's own settings could put that build elsewhere (SEC-29), a direct module fetch fails against the moved upstream tag (QA-47), and the build lacks the release's RE2 engine, so it could miss what CI finds (SEC-30). The release's own file, known by its digest, is the one build that matches CI exactly, and it needs no toolchain and no network at commit time.
+  - The cost: a distro's gitleaks package, Fedora's 8.30.1 included, doesn't satisfy the hook. So every contributor installs the release with CONTRIBUTING.md's checksum-verified block (about 8 MB, once).
+  - The script gives gitleaks its own rules (`--config` with `[extend] useDefault = true`), stops at a `.gitleaksignore` in the checkout (QA-43), and drops `GIT_CONFIG_PARAMETERS` and `GIT_ATTR_SOURCE` along with the settings it overrides. The earlier check, which staged a test secret first, is gone: a file known by its digest needs no test of which code it runs.
 - **`[tool.ruff.lint] select = ["F"]`** in pyproject.toml. Ruff 0.17's built-in defaults report 133 issues on main, against 0 with the pyflakes rules the project has always used. Pinning the rule set keeps "what passes" from changing with a ruff upgrade. Widening the rules is a backlog item.
 - **License metadata:** no `license =` field is added to pyproject.toml.
   - setuptools already puts LICENSE into the wheel (verified: `License-File: LICENSE`).
@@ -64,8 +67,7 @@ All are dev and CI tools. Nothing is added to what users install.
 | pre-commit | runs the checks on commit | active | MIT |
 | pre-commit-hooks v6.0.0 | whitespace, YAML/TOML, merge-conflict and big-file checks | active | MIT |
 | shellcheck-py v0.11.0.1 | shellcheck for pre-commit | active | MIT (wrapper); ShellCheck is GPL-3.0, run as a tool and not linked or shipped |
-| gitleaks 8.30.1 | secret scan (CI's release download, and the hook's own build from the Go module) | active | MIT |
-| Go (contributor's machine only) | builds the hook's gitleaks once | Go team, active | BSD-3-Clause |
+| gitleaks 8.30.1 | secret scan (CI's release download; the hook runs the same release's file, which the contributor installs) | active | MIT |
 | actions/checkout v7.0.1, actions/setup-python v7.1.0 | CI | GitHub | MIT |
 | uv (contributor's machine only) | regenerates the hash-locked `requirements/*.txt`; CI doesn't use it | Astral, active | MIT or Apache-2.0 |
 
@@ -117,7 +119,7 @@ None: no schema change. Rolling back WI-001 means reverting its commit; nothing 
 | AC-7 | unit | templates | fields present; YAML valid (`test_ac7_*`) |
 | AC-8 | unit + git | CHANGELOG.md, ASSETS.md | Keep a Changelog layout; every image listed (`test_ac8_*`) |
 | AC-9 | inspection | `.shop/` | five role reviews present; ledger rows for every finding; nothing private outside `.shop/private/` (secret scan and grep) |
-| AC-10 | regression | full suite | every main test passes; `git diff main --stat` touches no app code |
+| AC-10 | regression | full suite | every main test passes; `git diff 9727b69 --stat -- bethmm install.sh` is empty, and under `tools/` only `tools/gitleaks-staged.sh` is added |
 
 ## Assets (Artist): asset · source · license
 No new assets. Existing ones are recorded in ASSETS.md: the icon is an original SVG, and the four screenshots come from the app via `tools/make_screenshots.py` with invented data. All are MIT. The Artist's baseline review is in `artist-review.md`.

@@ -51,12 +51,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install gitleaks (checksum verified)
+        # The commit hook runs only this file, known by its SHA-256, so the last
+        # line fails when tools/gitleaks-staged.sh names another.
         run: |
           cd "$RUNNER_TEMP"
           curl -sSLf -o gitleaks.tar.gz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
+          grep -q -F "x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name this gitleaks' SHA-256, so the commit hook would refuse it"; exit 1; }
       - name: Scan every commit
         # Nothing in the checkout can change what is scanned: the source is .git,
         # which has no checked-out files to take rules, ignores or attributes from;

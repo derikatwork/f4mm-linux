@@ -53,7 +53,7 @@ independent of the author has reviewed the code as a whole, so its defect level 
   - a QA report, a UX report, a DBA review and an Artist review exist in the work-item folder, and a red team report exists in `.shop/private/`;
   - every finding is logged in `.shop/ledger.csv` (origin `pre-existing`) and filed in `.shop/backlog.md`;
   - no exploit detail appears outside `.shop/private/`.
-- AC-10: Given the branch, when the full test suite runs, then every test that passes on main still passes, and nothing under `bethmm/`, `tools/` or `install.sh` changed. The only change under `tests/` is the new `tests/test_repo_hygiene.py`, which automates AC-1 to AC-8.
+- AC-10: Given the branch, when the full test suite runs, then every test that passes on main still passes, and nothing under `bethmm/` or `install.sh` changed. Under `tools/`, the only change is the new `tools/gitleaks-staged.sh`, the commit hook's secret scan (added in revision 2, QA-36; see assumption 6). The only change under `tests/` is the new `tests/test_repo_hygiene.py`, which automates AC-1 to AC-8.
 
 ## Impact
 - Data: none. No change to the manifest or its schema; the DBA reviews it only.
@@ -69,3 +69,4 @@ WI-001 (this: bootstrap and review) → WI-002 onward: fixes for the baseline fi
 3. **Private reporting channel:** GitHub's private vulnerability reporting, which the owner has to switch on in the repository settings (Settings → Code security → Private vulnerability reporting). The shop doesn't change repo settings itself. Conduct reports use the same private channel, because the project has no contact email to publish.
 4. **CI runs on Ubuntu only for now.** A Fedora container job can't be run or verified in the shop's environment, and an unverified job risks a red build on its first run. It is filed in the backlog.
 5. **No push, PR or merge** until the owner says so (shop rule 1).
+6. **AC-10 allows one new file under `tools/`** (reworded 2027-01-01, QA-46). The commit hook's secret scan outgrew a one-line `entry:` in revision 2, so it lives in `tools/gitleaks-staged.sh`, where CI's shellcheck and ruff lines already look. It isn't app code and install.sh doesn't install it. The wording said nothing under `tools/` changed; the owner may prefer the script elsewhere, which means changing the hook's config, CI's shellcheck line and the tests.

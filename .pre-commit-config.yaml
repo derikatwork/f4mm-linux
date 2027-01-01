@@ -25,17 +25,15 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-  # Secret scanning: the first time the hook runs, pre-commit builds the hook's own gitleaks
-  # with Go, at the release CI uses (CONTRIBUTING.md, "Set up"). So the gitleaks your PATH
-  # or a version manager would pick isn't the one that runs.
+  # Secret scanning runs only the gitleaks file CI runs, from gitleaks' release, found on
+  # your PATH by its SHA-256. Install it as CONTRIBUTING.md ("Set up") shows: a distro's
+  # package or another build of the same release isn't that file.
   - repo: local
     hooks:
       - id: gitleaks
         name: gitleaks (secret scan of the staged changes)
-        # The script first checks that this gitleaks finds a secret staged for it, then
-        # scans your staged changes with git settings and gitleaks rules that yours can't
-        # override (its comments say which, and why).
+        # The script scans your staged changes with git settings and gitleaks rules that
+        # yours can't override (its comments say which, and why).
         entry: sh tools/gitleaks-staged.sh
-        language: golang
-        additional_dependencies: ["github.com/zricethezav/gitleaks/v8@v8.30.1"]
+        language: system
         pass_filenames: false
