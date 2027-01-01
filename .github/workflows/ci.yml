@@ -45,21 +45,27 @@ jobs:
     env:
       GITLEAKS_VERSION: "8.30.1"
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GITLEAKS_SHA256_ARM64: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Install gitleaks (checksum verified)
-        # The commit hook runs only this file, known by its SHA-256, so the last
-        # line fails when tools/gitleaks-staged.sh names another.
+        # The commit hook runs only the release's files, known by their SHA-256, so
+        # the two grep lines fail when tools/gitleaks-staged.sh names others. The
+        # ARM64 archive is downloaded for that check only.
         run: |
           cd "$RUNNER_TEMP"
           curl -sSLf -o gitleaks.tar.gz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
-          grep -q -F "x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name this gitleaks' SHA-256, so the commit hook would refuse it"; exit 1; }
+          grep -q -x -F "  x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name the x86-64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
+          curl -sSLf -o gitleaks-arm64.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
+          echo "${GITLEAKS_SHA256_ARM64}  gitleaks-arm64.tar.gz" | sha256sum -c -
+          grep -q -x -F "  aarch64 | arm64) release=$(tar -xzOf gitleaks-arm64.tar.gz gitleaks | sha256sum | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name the ARM64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
       - name: Scan every commit
         # Nothing in the checkout can change what is scanned: the source is .git,
         # which has no checked-out files to take rules, ignores or attributes from;

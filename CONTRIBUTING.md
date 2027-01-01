@@ -80,13 +80,16 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q          # the full test
 CI's secret checks scan every commit, every object the history holds (each version
 of each file, and every commit and tag message), and refuse any file kept in Git LFS.
 To run them as CI does, paste this block from the top folder of your checkout. It
-works in a new temporary folder and stops at the first check that fails:
+first checks that the first gitleaks on your PATH is the release CI runs, as the commit
+hook does, then works in a new temporary folder and stops at the first check that fails:
 
 ```bash
 (
 set -e
 RUNNER_TEMP=$(mktemp -d)
 unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+gl=$(command -v gitleaks) || { echo "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as Set up shows"; exit 1; }
+grep -q -F ") release=$(sha256sum < "$gl" | cut -d ' ' -f 1);;" tools/gitleaks-staged.sh || { echo "The first gitleaks on your PATH, $gl, isn't the one CI runs (gitleaks 8.30.1 as released). Install that one as Set up shows, first on your PATH"; exit 1; }
 scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
 scan gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
   "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git

@@ -37,3 +37,6 @@ repos:
         entry: sh tools/gitleaks-staged.sh
         language: system
         pass_filenames: false
+        # run it for every commit: pre-commit would skip it when no regular file is
+        # staged, such as a commit of symbolic links only
+        always_run: true

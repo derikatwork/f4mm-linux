@@ -53,7 +53,7 @@ independent of the author has reviewed the code as a whole, so its defect level 
   - a QA report, a UX report, a DBA review and an Artist review exist in the work-item folder, and a red team report exists in `.shop/private/`;
   - every finding is logged in `.shop/ledger.csv` (origin `pre-existing`) and filed in `.shop/backlog.md`;
   - no exploit detail appears outside `.shop/private/`.
-- AC-10: Given the branch, when the full test suite runs, then every test that passes on main still passes, and nothing under `bethmm/` or `install.sh` changed. Under `tools/`, the only change is the new `tools/gitleaks-staged.sh`, the commit hook's secret scan (added in revision 2, QA-36; see assumption 6). The only change under `tests/` is the new `tests/test_repo_hygiene.py`, which automates AC-1 to AC-8.
+- AC-10: Given the branch, when the full test suite runs, then every test that passes on main still passes, and nothing under `bethmm/` or `install.sh` changed. Under `tools/`, the only change is the new `tools/gitleaks-staged.sh`, the commit hook's secret scan (added in revision 2, QA-41; see assumption 6). The only change under `tests/` is the new `tests/test_repo_hygiene.py`, which automates AC-1 to AC-8.
 
 ## Impact
 - Data: none. No change to the manifest or its schema; the DBA reviews it only.
