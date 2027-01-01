@@ -1854,6 +1854,195 @@ At e00c7fe, CI's object step gave exit 0 on each QA-28 case in 10 runs of 10 (`w
   - Still closed: QA-41, QA-43 and QA-44, QA-36, QA-37, QA-38 and QA-39, and SEC-26's routes. The earlier items also stay closed, as in round 16.
 - **Verdict on f24f778: sign-off withheld.** QA-48, QA-49 and QA-50 are open.
 
+## Round 18: retest of QA-48, QA-49 and QA-50 on 5073d54 — 2027-01-01
+
+**Build:** **5073d54**, on e6085a8 (records only) and f24f778. Leaving out the ledger and this report, f24f778..5073d54 changes 7 files, +152 −44.
+- `tools/gitleaks-staged.sh` keeps an empty last PATH entry (QA-50). It drops git's variables with `unset` in its own subshell, not with `env -u`, which read a path holding `=` as a variable (SEC-34).
+- The hook has `always_run: true` (SEC-35).
+- CI's install step also downloads the ARM64 archive and checks it against `GITLEAKS_SHA256_ARM64`. It fails unless the script names each release file's SHA-256 on a case line of its own (`grep -x`) (SEC-33).
+- CONTRIBUTING's secret-check block stops unless the first gitleaks on PATH has one of the script's digests (SEC-36).
+- design.md's screen text gains 5 rows (QA-49). intake.md's AC-10 names QA-41.
+- `tests/test_repo_hygiene.py`:
+  - the looks-past test's first stand-in now passes every change (QA-48, SEC-32), and the test has 3 new cases;
+  - SEC-30's test draws a password the allowlist can't pass (SEC-31);
+  - `test_sec36_the_block_runs_only_with_the_release_first_on_path` is new (3 cases);
+  - CONTRIBUTING's ARM64 checksum is tied to CI's, and `always_run` is pinned.
+  - 1467 tests become 1473.
+- I tested it against intake.md and design.md, not against the commit message.
+- Every check ran in clean `--shared` clones, or in fresh repositories with a fresh home, `GIT_CONFIG_GLOBAL` and `PRE_COMMIT_HOME`. The main checkout was not moved. Logs are in `$QA_WORK/qa2/w1r16/logs/`, named `w1r16/…` below.
+
+**Summary:**
+- **QA-48: fixed and verified. Closed.** The mutant harness was refused again, so I checked by hand, with the test's own helpers (below). A hook that runs the first gitleaks on PATH now fails 6 of the test's 7 cases. In the 7th the first copy can't run, so the case doesn't apply.
+- **QA-50: fixed and verified. Closed.** A trailing empty entry now works under dash and bash (100 real commits).
+- **QA-49: retest 1 of 3 failed. Still open.** 12 of the 14 messages now match a row character for character. The LFS `::error::` that CI and CONTRIBUTING's block print still has no row.
+- **AC-10's slip: fixed.** It now names QA-41, which 282c8f9's message names.
+- **Security's fixes, from QA's side:** SEC-31, SEC-32 (= QA-48), SEC-33 and SEC-34 hold. The hook's `always_run` and the block's new check do what design.md says. One case of each has details in the private note.
+- **Still hold:** SEC-26, QA-36, QA-38, QA-39, QA-41, QA-43, QA-44, QA-45, QA-46 and QA-47 (144 regression commits and 60 build commits, with 0 calls to any other build).
+- **2 new findings, both Low:**
+  - **QA-51** (origin 2): run from a subfolder, or with `gitleaks` as an alias, the block's new check refuses the release, and its message names the release as "isn't the one CI runs". It is the same defect as SEC-37, found independently.
+  - **QA-52** (origin 2): `test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks[GIT_TRACE]` fails now and then with the release on PATH: 4 of 163 runs of the hygiene tests. gitleaks sometimes reads the staged token before git's trace stops it. The hook still refuses the commit every time. The assertion is unchanged since 3bb255e, and **my rounds since then didn't catch it**.
+- **Mutants:** not run. This session's permission check refused the harness, as in round 17.
+- **Full suite:** `1464 passed, 9 skipped` on 3.11.18 and on 3.13.18 with no gitleaks on PATH, as in CI's test job. `1473 passed` with the release first on PATH.
+- **Sign-off withheld at 5073d54** while QA-49, QA-51 and QA-52 are open.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite (`w1r16/logs/full-suite.txt`) | `python -m pytest -q` in a clean clone of 5073d54, with the CI-locked 3.11 and 3.13 environments, first with no gitleaks on PATH and then with the release first. Then `tests/test_repo_hygiene.py` alone, the same two ways | <ul><li>`1464 passed, 9 skipped` in 66.68 s (3.11) and 62.43 s (3.13). `1473 passed` in 76.71 s and 62.51 s.</li><li>Hygiene alone: `103 passed, 9 skipped`, and `112 passed`.</li><li>The last 3.13 run first gave `106 passed, 6 errors`, because the disk was full (`OSError` in `conftest.py`). After I freed space in my own folder, it gave `112 passed`.</li><li>`git status` shows 0 changes before and after.</li></ul> |
+| Repeated runs (`w1r16/logs/flakiness.txt`, `flaky-hunt.txt`, `flaky-parallel.txt`, `flaky-parallel2.txt`, `flaky-sec26.txt`) | the hygiene tests with the release first, 63 times one after another, then 100 times 4 at a time, on both Pythons; the SEC-26 hook test alone 100 times | <ul><li>**4 of 163 runs fail**, each with `1 failed, 111 passed`. The 3 whose output I kept name `test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks[GIT_TRACE]`, on 3.11 and on 3.13. This is QA-52.</li><li>That test alone, one run at a time: 100 passed.</li><li>With no gitleaks on PATH: 3 of 3 runs pass.</li></ul> |
+| Other gitleaks first (`w1r16/logs/hygiene-other-gitleaks.txt`) | the hygiene tests with Fedora's package, 8.19.1, or 8.19.1 and then the release, first on PATH | `103 passed, 9 skipped` each time: the real-gitleaks tests skip rather than fail. |
+| `pre-commit run --all-files` (`w1r16/logs/precommit-all.txt`) | in a fresh `--no-local` clone with the release first | all 9 hooks `Passed`, rc 0, 0 changes. |
+| ruff, shellcheck, actionlint (`w1r16/logs/lint.txt`) | ruff 0.17.8 `check bethmm tests tools`; CI's shellcheck line; actionlint 1.7.12; `dash -n`, `bash --posix -n`; the block and CI's install step through `shellcheck -s bash` | <ul><li>Each exits 0.</li><li>`shellcheck -o all` on the script gives only notes (SC2250 ×17, SC2249, SC2312).</li><li>CI's install step on its own: SC2164 on `cd "$RUNNER_TEMP"`. That line predates this change, and the step runs under `bash -e`.</li></ul> |
+| History (`w1r16/logs/history.txt`) | `git log --format='%G? %GK'` with 2137c79's signing key as the only allowed signer; gitleaks 8.30.1 over `f24f778..5073d54` with CI's options; `git grep` for gitleaks' allow comment (built at run time) | <ul><li>9727b69..5073d54: 36 commits, each `G` with key `SHA256:32dP45eSMmVSt/G/CGvcxl/P+MO3Nwj9xeTh/GSA2wc`.</li><li>`2 commits scanned`, `no leaks found`.</li><li>No allow comment in the tree.</li></ul> |
+| The install blocks (`w1r16/logs/install-blocks.txt`) | CONTRIBUTING's block as written, and its ARM64 form, each in a fresh home, with a real download | Both `OK`, rc 0. They install `88f91962…` and `00e91bbe…`, the script's two digests, at mode 755. |
+
+**The hook through real commits** (`w1r16/scripts/commit19.sh`): the same method as round 17. Each case is a fresh repository with 5073d54's gitleaks hook, copied verbatim from its `.pre-commit-config.yaml`, and its script, installed with `pre-commit install`. Each stages a token (`ghp_` and 36 random characters, made at run time) or a clean change, and runs a real `git commit`. Every build other than the release is behind a wrapper that logs each call. **0 calls in all 376 commits this round.**
+
+**Retests:**
+- **QA-50** (`w1r16/logs/path-oddities-dash.txt`, `path-oddities-bash.txt`, 50 commits each; `controls-f24.txt`):
+  - **Its original steps** (`trailing-empty`, the release as `./gitleaks` and PATH ending in `:`): a token gives `leaks found: 1`, and a clean change commits, under dash and under bash.
+  - **Nearby:** these also work, with a token found and a clean change committed:
+    - a trailing `::`, a leading or middle empty entry, a trailing `.`;
+    - 8.19.1 or the release followed by a trailing empty entry;
+    - a relative entry, first or last;
+    - a folder whose path holds `=` (absolute, named `=`, relative `a=b`, and `x=y` after 8.19.1);
+    - entries named `-i` and `-u`;
+    - a folder name with a newline or a space, a literal `star*dir`, a linked folder, a trailing slash;
+    - a folder named `gitleaks`, or a copy that can't run, ahead of the release.
+  - **Refused as expected:** 8.19.1 alone with a trailing empty entry, a copy that can't run and then 8.19.1, and a `sta*` entry that matches nothing ("gitleaks isn't on your PATH").
+  - **Control:** f24f778's script refuses the trailing empty entry, naming `gitleaks` (dash) or `<repo>/./gitleaks` (bash).
+  - **Regression test:** `test_qa41_the_hook_looks_past_other_gitleaks_for_the_release[an empty last entry]`. f24f778's script fails it (below).
+  - **Status:** Closed: fixed and verified at 5073d54.
+- **QA-48** (`w1r16/scripts/looks-past-check.py`, `w1r16/logs/looks-past-check.txt`). The mutant harness was refused (see "Mutants"), so I ran the test's own set-up by hand. I imported its helpers from the clean clone, changed no code, and ran its check on three hooks for each of its 7 cases:
+  - 5073d54's hook passes all 7.
+  - A hook that runs the first gitleaks on PATH (QA-48's mutant) **fails 6 of 7**. For a leak it gives rc 0 and `INF no leaks found`. The 7th case ("past a copy that can't run") doesn't apply, because such a hook would take the release.
+  - f24f778's script fails "an empty last entry" (QA-50) and "a folder whose name holds =" (rc 129, git's usage, SEC-34). It passes the other 5.
+  - So the test now tells these hooks apart.
+  - **Regression test:** `test_qa41_the_hook_looks_past_other_gitleaks_for_the_release` (7 cases).
+  - **Status:** Closed: fixed and verified at 5073d54. It was checked with the test's own helpers, not by the mutant run, which was refused.
+- **QA-49** (`w1r16/scripts/screen_text.py`, `w1r16/logs/screen-text-rows.txt`, `screen-text-outputs.txt`):
+  - Each of the script's 6 messages, as it prints them at run time, matches its row character for character. So do the block's 3 messages and CI's 3 new ones.
+  - **No row:** "::error::$found line(s) in files under 1024 bytes name Git LFS: a file may be kept in LFS, out of the history". CI's LFS step prints it (`ci.yml` line 108), and so does CONTRIBUTING's block (line 106).
+  - QA-49's Actual named "CI's older `::error::` lines", and its suggested fix asked for "a 'CI' row for each `::error::` line". This is the one left. design.md doesn't say CI's messages are out of the table.
+  - **Status:** Open. Retest 1 of 3 failed.
+- **AC-10's slip** (`w1r16/logs/qa46-ac10.txt`): AC-10 (line 56) now says "added in revision 2, QA-41". `git log --diff-filter=A -- tools/gitleaks-staged.sh` gives 282c8f9, and its message names QA-41. `git diff --name-status 9727b69 5073d54 -- bethmm install.sh tests tools` still gives only the two added files. **Fixed.**
+- **SEC-34, from QA's side:** the `=` cases above all work under dash and bash. f24f778 fails them with git's usage text.
+- **SEC-33, from QA's side** (`w1r16/scripts/ci-install-step19.sh`, `w1r16/logs/ci-install-step.txt`, `ci-install-step-arm64env.txt`). I ran the step's own text from `ci.yml` with `bash -e`, with real downloads from github.com, against copies of the script:
+
+  | Script or variable | Step |
+  | --- | --- |
+  | as committed | rc 0 |
+  | another digest on the x86_64 line | rc 1, the x86-64 `::error::` |
+  | the right x86-64 digest only in a comment | rc 1 (f24f778's step gave rc 0 here) |
+  | `x86_64 \| amd64)` | rc 1, but the hook works: it fails safe |
+  | trailing spaces on the line | rc 1, fails safe |
+  | the ARM64 archive's digest in place of its file's | rc 1, the ARM64 `::error::` |
+  | the right ARM64 digest only in a comment | rc 1 |
+  | the two digests swapped | rc 1 |
+  | a wrong `GITLEAKS_SHA256_ARM64` or `GITLEAKS_SHA256` | `FAILED`, rc 1 |
+
+  - The two `::error::` texts match design.md's rows.
+  - With a stand-in `uname` that says `aarch64`, and the ARM64 file first on PATH: the right digest runs the file, and the exec fails on this x86-64 machine (rc 126). A wrong digest is refused with "isn't the one CI runs".
+- **SEC-31, from QA's side** (`w1r16/scripts/sec31-engine.py`, `w1r16/logs/sec31-engine-1000x8.txt`, `sec31-test-repeats.txt`). The release scanned 8 files of 1000 curl logins each, drawn the old way and the new way:
+  - The old draw passed 118 of 8000, and each of them started with `x`. The new draw passed 0 of 8000.
+  - In one 5000-line file, 2 lines were missed at the same places in the old file and the new one. That is gitleaks' chunking of a large file in `dir` mode, not the allowlist. The test's file is 4 lines.
+  - `test_sec30_…` 60 times with the release first: 60 passed.
+- **SEC-32** is QA-48, above.
+- **The hook on every commit (`always_run`)** (`w1r16/scripts/always-run.sh`, `w1r16/logs/always-run.txt`, 28 commits). These are commits of symbolic links only, deletions only, `--allow-empty`, a submodule only, and a mode change only, with a staged token in a regular file as the control.
+  - At 5073d54, with the release, the hook runs every time: `Passed` or `Failed`, never `Skipped`. The case with a secret is in the private note.
+  - With no gitleaks on PATH, every one is refused with "gitleaks isn't on your PATH", as design.md says the hook refuses every commit then.
+  - **Control:** at f24f778, all but the mode change and the regular file print `(no files to check)Skipped`.
+- **The block's new check (SEC-36)** (`w1r16/scripts/blockrun19.sh`, `w1r16/logs/block-runs.txt`, `block-runs-shapes.txt`, `block-runs-sec26.txt`):
+  - **The project's history** (a `--no-local` clone): with the release first, both scans give `no leaks found`, rc 0. So does the release in a folder named with `=` or a space, or after a copy that can't run.
+  - **Another build first, the release after it** (8.19.1, Fedora's package, the `go install` 8.30.1, the stand-in printing `v8.30.1`): rc 1, "The first gitleaks on your PATH, <its path>, isn't the one CI runs (gitleaks 8.30.1 as released). Install that one as Set up shows, first on your PATH". 0 calls.
+  - **No gitleaks:** "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as Set up shows", rc 1.
+  - **A repository with a committed token:** with the release first, `leaks found: 1`, rc 1. So with `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML`, under QA-36's colour setting, and with an alias defined in `bash -c` (not expanded there).
+  - **SEC-26 in the block:** `GIT_TRACE=1` and the old git each give the guard's `::error::`, rc 1.
+  - **Fedora's shape** (`~/.local/bin` first, the package later): rc 0.
+  - **mise's shims first and the release in `~/.local/bin` after:** rc 1. The hook works in that set-up (round 17's mise cases), and the block refuses. design.md says the block needs the release first, so this is as designed (see "Test notes").
+  - Run from a subfolder, or with an alias in an interactive shell: QA-51.
+  - One more case is in the private note.
+- **SEC-26, QA-36, QA-38, QA-39, QA-43 and QA-44 still hold** (`w1r16/scripts/regression19.sh`, `w1r16/logs/regression-rel.txt`, `regression-8191-then-rel.txt`). The 72 cases of round 17 ran with the release alone, and again with 8.19.1 ahead of it. Each result is the same as in round 17, with 0 calls in all 144.
+- **QA-41, QA-45 and QA-47 still hold** (`w1r16/logs/qa41-qa45-builds.txt`, 60 commits; `qa45-retest.txt`, 18 commits):
+  - Every build I have, alone, is refused with the message that names it. Ahead of the release, a token gives `leaks found: 1` and a clean change commits. 0 calls.
+  - QA-45's original steps: details in the private note, as before.
+  - QA-47's Go settings, with Go on PATH: it works, and pre-commit's cache holds only `db.db`.
+- **QA-46 still holds:** see AC-10 above.
+- **Fedora 45's shape and real mise** (`w1r16/logs/fedora-shape.txt`, `mise-cases.txt`, 18 commits): the same results as round 17.
+
+### QA-51: [Docs] Run from a subfolder, CONTRIBUTING's secret block refuses the release, and its message names the release as "isn't the one CI runs"
+- **Severity:** Low. It fails closed, and CONTRIBUTING says to paste the block from the top folder. But pasting it from a subfolder is an easy slip, and the message sends a contributor who has the right release to install it again.
+- **Route to:** Developer
+- **Stage of origin:** 2 Build. It is new in 5073d54: the block's check names a file by a path relative to the top folder, and design.md has no message for this state.
+- **Also found by Security:** this is the same defect as SEC-37, found independently.
+- **Build:** 5073d54
+- **Steps to reproduce:**
+  1. In a `--no-local` clone of 5073d54, put the release first on PATH.
+  2. `cd tools`, and paste CONTRIBUTING's secret-check block.
+  3. For the second route, put `alias gitleaks='gitleaks --no-banner'` in an interactive bash's start-up file, with the release first on PATH, and run the block from the top folder.
+- **Expected:** a message that says what is wrong (the block must be run from the top folder), or the block runs, as the hook does from a subfolder.
+- **Actual** (`w1r16/logs/block-runs.txt`, the `proj-release-from-subfolder` line; `block-alias.txt`; `block-subfolder-f24.txt`):
+  - From `tools/`: "grep: tools/gitleaks-staged.sh: No such file or directory", then "The first gitleaks on your PATH, <the release's path>, isn't the one CI runs (gitleaks 8.30.1 as released). Install that one as Set up shows, first on your PATH". rc 1.
+  - At f24f778 the same run ended with gitleaks' own "stat .git: no such file or directory", which was accurate.
+  - With the alias: "bash: alias gitleaks='gitleaks --no-banner': No such file or directory", then "The first gitleaks on your PATH, alias gitleaks='gitleaks --no-banner', isn't the one CI runs…", rc 1.
+- **Cause:** `grep … tools/gitleaks-staged.sh` is relative to the current folder, and `command -v` prints an alias's definition, not a path. Either failure falls through to the "isn't the one CI runs" message.
+- **Suggested fix:**
+  - Check first that `tools/gitleaks-staged.sh` is there, with its own message, for example "Paste this block from the top folder of your checkout". Or `cd "$(git rev-parse --show-toplevel)"` first.
+  - Give an alias or a function its own message, or check that `$gl` is a file before hashing it.
+  - Add a design.md row for each new message, and test cases run from a subfolder and with an alias.
+- **Linked AC:** AC-6
+- **Status:** Open
+
+### QA-52: [Tests] The SEC-26 test with `GIT_TRACE` fails now and then with the release on PATH, because gitleaks sometimes reads the token before git's trace stops it
+- **Severity:** Low. The hook is right: it refuses the commit in every run. CI's test job has no gitleaks, so CI skips the test. But a contributor who runs the suite as CONTRIBUTING says, with the release on PATH, sees a random failure. pr.md's Gate 3 list says no test depends on timing.
+- **Route to:** Developer
+- **Stage of origin:** 2 Build. The assertion is unchanged since 3bb255e (SEC-26's fix). **My rounds since then didn't catch it:** each ran the suite once or twice, and it passed.
+- **Build:** 5073d54, and each build since 3bb255e holds the same assertion.
+- **Steps to reproduce:**
+  1. In a clean clone of 5073d54, put the release first on PATH.
+  2. Run `python -m pytest -q tests/test_repo_hygiene.py` 100 times, 4 at a time, each run with its own `--basetemp`.
+  3. To see the cause, run the hook's script directly 800 times, 8 at a time on 4 CPUs, under `GIT_TRACE=1`, with a token staged in a fresh repository (`w1r16/scripts/sec26-race.sh`).
+- **Expected:** the test passes every run.
+- **Actual** (`w1r16/logs/flaky-parallel2.txt`, `flakiness.txt`, `sec26-race.txt`):
+  - 4 of 163 runs fail with `1 failed, 111 passed`: 3 of the 100 run 4 at a time, and 1 of the 63 run one after another. Each failure whose output I kept is `test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks[GIT_TRACE]`, at `assert "\"stderr is not empty\"" in cut_short.stdout and "leaks found: 1" not in cut_short.stdout`: the output holds both `"stderr is not empty"` and `leaks found: 1`.
+  - Run directly: 200 of 200 one at a time give the guard with the token unread. 8 at a time, 730 of 800 give that, and **70 of 800 read the token too** (`leaks found: 1`). Every run is rc 1 with the guard's message, and none is rc 0.
+  - A clean change under `GIT_TRACE=1`, 400 runs 8 at a time: each is refused by the guard, rc 1.
+- **Cause:** gitleaks reads git's output and git's error at the same time. On a busy machine it sometimes scans the staged diff before git's error stops it. The test asserts that the token is never read.
+- **Suggested fix:** under `GIT_TRACE`, stage a clean change, so only the guard can fail the hook. The hook then refused 400 of 400 runs. Or accept either outcome for the token, with rc 1 and the guard's message required. Keep the `safe.directory` case as it is.
+- **Linked AC:** AC-6
+- **Status:** Open
+
+**Mutants:** not run. I wrote a harness for 5073d54 (`w1r16/scripts/mutants18.py`). Each mutant would be a `--shared` clone of 5073d54 in its own new folder, with one change, tested with no gitleaks on PATH and with the release first, with no folder removed. This session's permission check refused to start it, as a destructive action, and I didn't work around it. The QA-48 check above stands in for its P1 mutant and for the QA-50 and SEC-34 cases, with the test's own helpers. `test_sec36_…` was checked the same way (`w1r16/scripts/sec36-check.py`, `w1r16/logs/sec36-check.txt`): it passes at 5073d54, and f24f778's block fails 2 of its 3 cases.
+
+### Test notes (round 18, not findings)
+- **The guard's message can be wrong in QA-52's race.** When gitleaks reads the token too, the hook prints `leaks found: 1` and then "git printed an error (above), so gitleaks read nothing though it passed". gitleaks did read, and it failed. The commit is refused either way. Printing the message only when gitleaks exits 0 would keep it true.
+- **"As the commit hook does"** (CONTRIBUTING line 83): the hook looks past other builds to the release, while the block needs the release first. With mise's shims first and the release later, the hook works and the block refuses. The block's message says "first on your PATH", and design.md says so too. But Set up doesn't say how to put the release first, which a mise or asdf user would have to work out. Ubuntu 24.04's `/etc/skel/.profile` (lines 25 and 26 here) and Fedora's `~/.bashrc` (round 17's Fedora shape) put `~/.local/bin` first, and in Fedora's shape the block works (`block-runs-shapes.txt`, `fedora-shape-localbin-first`).
+- **`test_sec36_…` leaves 3 empty folders in the system's `TMPDIR` each run.** It runs the block's `mktemp -d` without setting `TMPDIR` (`w1r16/logs/tmpdir-left.txt`). The older block tests leave 4 more, which are the block's own folders (round 11's enhancement idea). Setting `TMPDIR` to `tmp_path` in `_block_check`'s environment would keep them in pytest's folder.
+- **What the new tests pin, from reading, as the mutants didn't run:**
+  - `test_ac2_gitleaks_release_is_the_same_everywhere` ties CONTRIBUTING's ARM64 checksum to `GITLEAKS_SHA256_ARM64`, and CI's step checks the archive against it (the run above).
+  - `test_ac6_…` pins `always_run`. It doesn't pin `stages` or the config's defaults: Security has that as SEC-38.
+  - `test_sec36_…` doesn't run the block from a subfolder or with an alias (QA-51).
+- **The real-gitleaks tests with another build first** skip rather than fail (`hygiene-other-gitleaks.txt`). So a contributor with 8.19.1 first runs 103 tests and sees 9 skipped, with a reason that names the release.
+
+### Not run (round 18)
+- **The mutants:** not run, because this session's permission check refused the harness (see "Mutants").
+- **A real ARM64 PC:** not run, as there is no ARM64 machine or emulator here. The ARM64 download, digest and install were checked, and the ARM64 branch ran with a stand-in `uname`.
+- **`apt`/`dnf` installs:** not run, as they would change this container's system files. Fedora's gitleaks is the package's file, as in round 17.
+- **A real GitHub Actions run:** not run, as there is no runner here. CI's changed step ran from its own text with real downloads.
+- **Other git releases:** not run. Only git 2.43.0 is installed. The old-git case used round 17's stand-in that refuses `--diff-merges`.
+- **CONTRIBUTING's "Set up" in a fresh venv:** not run this round. It is unchanged since round 17, apart from the install blocks, which I ran. The disk was short of space.
+- **Coverage:** not run, as pytest-cov isn't installed here.
+
+### Result (round 18)
+
+- **Open:**
+  - QA-49 (Low, origin 1): retest 1 of 3 failed, because the LFS `::error::` has no row;
+  - QA-51 (Low, origin 2), found at 5073d54, the same defect as SEC-37;
+  - QA-52 (Low, origin 2), in the branch since 3bb255e.
+- **Closed:**
+  - QA-48 and QA-50, fixed and verified at 5073d54. The AC-10 slip is fixed.
+  - Still closed: QA-45, QA-46 and QA-47; QA-41, QA-43 and QA-44; QA-36, QA-37, QA-38 and QA-39; and SEC-26's routes. The earlier items also stay closed, as in round 17.
+- **Verdict on 5073d54: sign-off withheld.** QA-49, QA-51 and QA-52 are open.
+
 ---
 
 ## Enhancement ideas (not defects)
