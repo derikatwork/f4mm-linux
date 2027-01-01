@@ -1630,6 +1630,232 @@ At e00c7fe, CI's object step gave exit 0 on each QA-28 case in 10 runs of 10 (`w
 
 ---
 
+## Round 17: retest of QA-45, QA-46 and QA-47 on f24f778 — 2027-01-01
+
+**Build:** **f24f778**, on 240a7c2 (records only) and ca0b9ea. Leaving out the ledger and this report, f24f778 changes 8 files, +282 −263.
+- The commit hook is a local `language: system` hook again, with no Go build. `tools/gitleaks-staged.sh` walks PATH and runs the first `gitleaks` whose SHA-256 is the 8.30.1 release's file for the processor `uname -m` names (x86-64 or ARM64). If there is none, it refuses every commit and names the gitleaks it found. This is the owner's decision on SEC-29, SEC-30 and QA-47 (design.md, "Pre-commit", revised twice on 2027-01-01).
+- The check that staged a test secret is gone. The scan also drops `GIT_ATTR_SOURCE`.
+- CI's secrets job has one new line. It fails if the script's x86_64 line doesn't name the file the job downloads.
+- CONTRIBUTING.md drops Go and Fedora's gitleaks package, and says how to install the ARM64 file.
+- intake.md rewords AC-10 and adds assumption 6 (QA-46). design.md's screen text and test plan follow, and so do pr.md's AC-10 lines.
+- `tests/test_repo_hygiene.py`: 5 test functions removed and 5 added (18 cases out, 15 in). The AC-2 and AC-6 tests now pin `language: system` with no dependencies.
+- I tested it against intake.md and design.md, not against the commit message.
+- Every check ran in clean clones, or in fresh repositories with a fresh home, `GIT_CONFIG_GLOBAL` and `PRE_COMMIT_HOME`. The main checkout was not moved. Logs are in `$QA_WORK/qa2/w1r15/logs/`, named `w1r15/…` below.
+
+**Summary:**
+- **QA-45: fixed and verified at f24f778. Closed.** I ran its original steps and nearby ones through real commits. The hook ran none of the contributor's builds (0 wrapper calls in 70 commits), and CI's release finds nothing in any case's history. The details are in the private note. Its ledger category can be restored once Security verifies SEC-29, as `.shop/private/ledger-categories.md` says.
+- **QA-46: fixed and verified. Closed.**
+- **QA-47: fixed and verified. Closed.** The hook needs no Go, so Go's settings can't stop a commit.
+- **Still hold:** SEC-26, QA-36, QA-38, QA-39, QA-41, QA-43 and QA-44 (144 real commits, below).
+- **3 new findings, all Low:**
+  - **QA-48** (origin 2): the test that says the hook runs the file it checked still passes when the hook runs another gitleaks.
+  - **QA-49** (origin 1): design.md's screen text leaves out the hook's "git printed an error" message and CI's new error.
+  - **QA-50** (origin 2): when PATH ends in `:`, the hook drops that last, empty entry. So the release in the top folder is refused, and the message names it as another gitleaks.
+- **Mutants:** 1 of 32 ran beyond the control, and it survives (QA-48). The other 31 weren't run, because this session's permission check refused the harness twice.
+- **Full suite:** `1458 passed, 9 skipped` on 3.11.18 and on 3.13.18, with no gitleaks on PATH, as in CI's test job. `1467 passed` with the release on PATH, in a clone set up as CONTRIBUTING.md says.
+- **Sign-off withheld at f24f778** while QA-48, QA-49 and QA-50 are open.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite (`w1r15/logs/full-suite.txt`) | `python -m pytest -q` in a clean clone of f24f778, with the CI-locked 3.11 and 3.13 environments and no gitleaks on PATH. Then `tests/test_repo_hygiene.py` alone, without and with the release on PATH | <ul><li>`1458 passed, 9 skipped` in 62.40 s (3.11.18) and 62.58 s (3.13.18).</li><li>Hygiene alone: `97 passed, 9 skipped` without gitleaks and `106 passed` with it, on each.</li><li>The 9 skipped tests are the real-gitleaks tests.</li><li>Round 16 had 1470 tests. f24f778 removes 18 cases and adds 15: 1467.</li><li>`git status` shows 0 changes before and after.</li></ul> |
+| CONTRIBUTING.md as written (`w1r15/logs/setup-as-written.txt`) | "Set up" and "Run the checks" in a fresh clone with a fresh home and **no Go on PATH**. The release was installed in `~/.local/bin` by CONTRIBUTING's own block. The `apt`/`dnf` lines weren't run. | <ul><li>venv, `pip install -e '.[gui,dev,gui-dev]' ruff==0.17.8 pre-commit`, `pre-commit install`, ruff and shellcheck each exit 0.</li><li>pytest: `1467 passed`.</li><li>`pre-commit run --all-files`: all 9 hooks `Passed` in 15 s, exit 0, 0 changes.</li><li>A real commit of a staged token is refused with `leaks found: 1`. A clean change commits. No `~/go` is made.</li></ul> |
+| The install block (`w1r15/logs/install-blocks.txt`, `digests.txt`) | CONTRIBUTING's block as written, and its ARM64 form (the 3 changes its paragraph names), each in a fresh home; a fresh download of the release's checksums file | <ul><li>Both pass `sha256sum -c`. They install files with SHA-256 `88f91962…` (x86-64) and `00e91bbe…` (ARM64), the script's two digests.</li><li>The fresh checksums file matches the stored one.</li><li>I extracted the ARM64 file from its archive myself, and its digest matches the script's too.</li></ul> |
+| ruff, shellcheck, actionlint (`w1r15/logs/lint.txt`) | ruff 0.17.8 `check bethmm tests tools`; CI's `shellcheck install.sh tools/gitleaks-staged.sh`; actionlint 1.7.12; `dash -n`, `bash --posix -n` | each exits 0. `shellcheck -o all` gives only style notes (braces, `$(uname -m)` inside `echo`, no `*)` case). |
+| History (`w1r15/logs/history.txt`) | `git log --format='%G? %GK'` with 2137c79's signing key as the only allowed signer; gitleaks 8.30.1 over `ca0b9ea..f24f778` | <ul><li>9727b69..f24f778: 34 commits, each `G` with key `SHA256:32dP45eSMmVSt/G/CGvcxl/P+MO3Nwj9xeTh/GSA2wc`. A copy of f24f778 with one character of its message changed gives `B`.</li><li>`2 commits scanned`, `no leaks found`.</li></ul> |
+| CONTRIBUTING's secret block (`w1r15/logs/block-runs.txt`) | the block as it is at f24f778 (unchanged since ca0b9ea), in a repository with a committed token, then on the project's history | <ul><li>A committed token gives rc 1 with `leaks found: 1`: with nothing set, with `GITLEAKS_CONFIG`, with `GITLEAKS_CONFIG_TOML`, with a global template folder, under QA-36's settings, and under `GIT_ATTR_SOURCE`.</li><li>An old git and `GIT_TRACE=1`: the guard's `::error::`, rc 1.</li><li>A `--no-local` clone of the project: `123 commits scanned` and the object scan both give `no leaks found`, rc 0. For a plain local clone, see "Test notes".</li></ul> |
+
+**The hook through real commits** (`w1r15/scripts/commit18.sh`):
+- **Method:**
+  - Each case is a fresh repository with f24f778's gitleaks hook, copied verbatim from its `.pre-commit-config.yaml`, and its script, installed with `pre-commit install`. Each case has a fresh home and `PRE_COMMIT_HOME`.
+  - Each stages a token (`ghp_` and 36 random characters, made at run time) or a clean change (`VALUE = 1` in `settings.py`), and runs a real `git commit`.
+  - The harness records the exit code, the commits made, the staged files before and after, and what's left in `TMPDIR` and the top folder.
+  - Every gitleaks build other than the release is behind a wrapper that logs each call.
+- **Every build I have, alone and ahead of the release** (`w1r15/logs/qa41-qa45-builds.txt`, 52 commits). The builds: 8.18.4, 8.19.0 to 8.19.3, 8.20.0, the two stand-ins that print `v8.19.1` and `v8.30.1`, `go install` builds of 8.19.1 and 8.30.1, a `make` build of 8.19.1, and Fedora 45's 8.30.1 package.
+  - **Alone**, a token and a clean change are both refused with "The first gitleaks on your PATH, <its path>, isn't the one CI runs (gitleaks 8.30.1 as released)…".
+  - **Ahead of the release**, a token gives `leaks found: 1`, and a clean change commits.
+  - The wrapper logs 0 calls in every case.
+  - With no gitleaks at all, the hook prints "gitleaks isn't on your PATH…". With the release alone, it works.
+- **Fedora 45's shape** (`w1r15/logs/fedora-shape.txt`, 6 commits). `sh` is bash, `~/.local/bin` and `~/bin` come first, and Fedora's package (behind the wrapper) is in a later folder.
+  - With the release in `~/.local/bin`, a token gives `leaks found: 1`, and a clean change commits.
+  - With Fedora's package alone, both are refused, and the message names the package.
+  - With the package first and the release after it, it works.
+  - There are 0 calls in every case.
+- **Real mise 2026.12.23** (`w1r15/logs/mise-cases.txt`, `scripts/mise-prep.sh`, 12 commits). mise has 8.19.1 (the wrapper) and the release's file installed as 8.30.1, with 8.30.1 as the global version.
+  - **Only mise's shims on PATH:** every commit is refused, with or without a pin to 8.19.1 in the folder above. The message names the shim.
+  - **The shims, then `~/.local/bin` with the release:** it works, with or without the pin, and there are 0 calls.
+  - **`mise activate`'s way (the active version's folder on PATH):** it works with no pin. With the pin, the 8.19.1 folder is on PATH, and every commit is refused, naming it.
+- **PATH's odd shapes, with `sh` as dash and as bash** (`w1r15/logs/path-oddities-dash.txt`, `path-oddities-bash.txt`, 64 commits). These all work, with a token found and a clean change committed:
+  - a relative entry, and a leading or middle empty entry;
+  - a trailing `.`, or a trailing slash;
+  - a folder with a space, or a folder named `*`;
+  - a `sta*` entry, which isn't expanded;
+  - a linked folder, or the release's folder twice;
+  - a folder named `gitleaks` ahead of the release.
+
+  A trailing empty entry is QA-50. A literal `~` is in "Test notes".
+- **Signals** (`w1r15/logs/signals.txt`): I sent `SIGINT`, `SIGTERM` and `SIGHUP` to the hook's process group during the 20 s scan of a 48 MB staged file. Each time the rules folder existed during the scan, the script exited 1, and nothing was left in `TMPDIR`.
+- **Time** (`w1r15/logs/hook-timing.txt`):
+  - 0.50 s to 0.52 s with the release alone;
+  - 0.54 s past four other builds;
+  - 0.73 s with mise's shims first.
+
+**Retests:**
+- **QA-45** (`w1r15/logs/qa45-retest.txt`, 18 commits, and the 52 above): its original steps and nearby ones, details in the private note.
+  - The contributor's builds are never run (0 calls).
+  - Every case with the release on PATH refuses the staged secret with `leaks found: 1` and commits a clean change. Every case without it is refused.
+  - CI's release finds nothing in any case's history.
+  - **Regression tests:**
+    - `test_ac2_gitleaks_release_is_the_same_everywhere` and `test_ac6_pre_commit_runs_the_same_checks` (a system hook with no dependencies);
+    - `test_qa41_the_hook_runs_no_gitleaks_but_the_release` (3 cases);
+    - `test_qa41_the_hook_takes_the_release_for_your_processor` (4 cases).
+    - QA-48 is a gap in the neighbouring test for a PATH with another gitleaks first.
+  - **Status:** Closed: fixed and verified at f24f778.
+- **QA-46** (`w1r15/logs/qa46-retest.txt`): `git diff --name-status 9727b69 f24f778 -- bethmm install.sh tests tools` gives `A tests/test_repo_hygiene.py` and `A tools/gitleaks-staged.sh`, and the `--stat` for `bethmm` and `install.sh` is empty.
+  - These all now say the same: intake.md's AC-10 (line 56) and assumption 6 (line 72), design.md's test-plan row (line 122), pr.md (lines 22 and 37), and the revision-2 PR draft in `.shop/private/` (lines 26 and 170).
+  - **One slip, not counted:** AC-10 says the script was "added in revision 2, QA-36". git shows 282c8f9 added it, and that commit's message names QA-41. QA-36's fixes (bb6d668, f59573c) kept the one-line `entry:`. Writing "QA-41" there would fix it.
+  - **Regression test:** none can be written, because the suite has no copy of main to compare with. Gate 3's AC-10 row runs the diff.
+  - **Status:** Closed: fixed and verified at f24f778.
+- **QA-47** (`w1r15/logs/qa47-retest.txt`, 8 commits). I tried `GOPROXY=direct` with Go on PATH and without it. I also tried `GOPROXY=off` with `GOSUMDB=off`, `GOFLAGS=-mod=mod` and `GOTOOLCHAIN=local`, and a `GOPROXY` that can't be reached.
+  - In each, a clean change commits, and a token gives `leaks found: 1`.
+  - pre-commit's cache holds only its `db.db`: no Go environment is made.
+  - **Regression test:** `test_ac2_gitleaks_release_is_the_same_everywhere` pins `[("system", None)]`.
+  - **Status:** Closed: fixed and verified at f24f778.
+- **SEC-26, QA-36, QA-38, QA-39, QA-43 and QA-44 still hold** (`w1r15/logs/regression-rel.txt`, `regression-8191-then-rel.txt`). These are 72 cases, run with the release alone and again with 8.19.1 ahead of it. The two runs give the same results, and there are 0 wrapper calls in all 144.
+  - **SEC-26:**
+    - The guard refuses a token under each of the 7 trace settings that wrote to stderr here, and a clean change under `GIT_TRACE=1`.
+    - It also refuses another user's repository with `safe.directory` given only in `GIT_CONFIG_COUNT`.
+    - The other 5 trace settings and a trace file give `leaks found: 1`. So does the other user's repository with a global `safe.directory`.
+  - **QA-36:** `leaks found: 1` under each of these:
+    - `-c color.diff=always` and a global `color.ui=always`;
+    - `diff.noprefix`, `diff.mnemonicPrefix`, `diff.relative` and `diff.external`;
+    - `GIT_EXTERNAL_DIFF`, `GIT_DIFF_OPTS` and a colour setting in `GIT_CONFIG_PARAMETERS`;
+    - `GIT_ATTR_SOURCE` naming a tree with `* -diff`, which is new in f24f778.
+  - **QA-38:** `core.bigFileThreshold=1` in the global config, the repository config, `-c` and `GIT_CONFIG_COUNT`: found. So is the 207 KB CSV, with no setting and with `-c core.bigFileThreshold=100k`. The CSV itself holds one token, so its "clean" case is refused too, as before.
+  - **QA-39:** a global `init.templateDir`: `leaks found: 1`.
+  - **QA-43:**
+    - `leaks found: 1` under `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` (a rule that matches nothing, and a config that allows everything), an untracked `.gitleaks.toml`, a dangling `.gitleaksignore` link, `.git/.gitleaksignore` and gitleaks' own allow comment on the token's line.
+    - An untracked `.gitleaksignore`: the stop refuses it.
+  - **QA-44:**
+    - `leaks found: 1`, or a clean commit, under `~/.config/git/attributes` and `ignore` files covering everything, a `textconv`, and a set `XDG_CONFIG_HOME`.
+    - The same with `TMPDIR` set to `.`, `rel/t`, a relative path with a space, `-x`, `-`, empty, or an absolute path with spaces. Nothing is left behind.
+    - A missing `TMPDIR`, or `/dev/null`: refused with design.md's message, after mktemp's own error.
+  - **Other shapes:** `safe.directory=*` and `init.defaultBranch=main` each give `leaks found: 1`. So do `git commit -a`, `git commit <path>`, the same from a subfolder, a staged commit from a subfolder, and `--amend`. The token never reaches `HEAD`.
+- **QA-41: still holds.** The build matrix above is its route: each build ahead of the release gives `leaks found: 1`, with 0 calls. Its old test, `test_qa41_the_check_and_the_scan_run_the_same_gitleaks`, was removed with the check. The test that replaces it is weaker (QA-48).
+- **Screen text** (`w1r15/logs/screen-text-outputs.txt`, `screen-text-rows.txt`): each message design.md lists matches the hook's output character for character. The two it leaves out are QA-49.
+
+### QA-48: [Tests] The test that says the hook runs the file it checked still passes when the hook runs another gitleaks
+- **Severity:** Low. f24f778's script is right (the build matrix above). But its test wouldn't catch a change that reopens QA-41's route, and its docstring says it does.
+- **Route to:** Developer
+- **Stage of origin:** 2 Build (a test that doesn't test its AC)
+- **Build:** f24f778
+- **Steps to reproduce:**
+  1. In a clone of f24f778, change line 25 of `tools/gitleaks-staged.sh` from `gitleaks=$file` to `gitleaks=$(command -v gitleaks)`. The script still finds the release by its digest, but then runs the first gitleaks on PATH.
+  2. Run `python -m pytest -q tests/test_repo_hygiene.py`, with no gitleaks on PATH and then with the release on PATH.
+  3. Make a fresh repository with that script and f24f778's hook. Put 8.19.1 (behind the logging wrapper) first on PATH and the release after it. Stage a token and run `git commit`.
+- **Expected:** `test_qa41_the_hook_looks_past_other_gitleaks_for_the_release` fails. Its docstring says the hook runs "the file it checked, not whatever `gitleaks` would run".
+- **Actual** (`w1r15/logs/mutants17-first.txt`, `p1-real-commits.txt`):
+  - `97 passed, 9 skipped` and `106 passed`, as with the control.
+  - Through the real commit, the token is committed with `Passed` (rc 0, 2 commits), and the wrapper logs 1 call to 8.19.1.
+  - f24f778's own script refuses the same commit with `leaks found: 1`, with 0 calls.
+- **Cause:** the test's first stand-in on PATH ("a version manager's shim") answers exactly as the release's stand-in does: `leaks found: 1` for a leak, and `no leaks found` for a clean change. So the test passes whichever of the two runs.
+- **Suggested fix:**
+  - Make the other stand-in answer differently, for example `no leaks found` with exit 0 every time, as a gitleaks that reads the history does.
+  - Or make each stand-in log its name, and assert that the release's ran and the other didn't.
+- **Linked AC:** AC-6
+- **Status:** Open
+
+### QA-49: [Records] design.md's screen text leaves out the hook's "git printed an error" message and CI's new error
+- **Severity:** Low. Both messages are clear, but the table says it is the "exact copy for every state, button and error", and Gate 3 checks the build against it.
+- **Route to:** Developer, who revises design.md on this item
+- **Stage of origin:** 1 Design. The hook's message has been in the script since 3bb255e (SEC-26), and design.md never had a row for it (`git log -S 'git printed an error' -- design.md` finds no commit). **My rounds since 3bb255e didn't catch it.**
+- **Build:** f24f778
+- **Steps to reproduce:** compare each `echo` in `tools/gitleaks-staged.sh`, and the `::error::` lines in `ci.yml`, with design.md's "Screen text" table.
+- **Expected:** a row for each message a contributor can see.
+- **Actual** (`w1r15/logs/screen-text-rows.txt`):
+  - The script prints 6 messages, and 5 have rows. This one has none: "git printed an error (above), so gitleaks read nothing though it passed. Fix that and commit again".
+  - CI's new line, "::error::tools/gitleaks-staged.sh doesn't name this gitleaks' SHA-256, so the commit hook would refuse it", has no row. Neither do CI's older `::error::` lines.
+- **Suggested fix:** add a "Pre-commit" row for the hook's message and a "CI" row for each `::error::` line. If CI's messages are meant to be out of the table, the table could say so.
+- **Linked AC:** AC-5 and AC-6
+- **Status:** Open
+
+### QA-50: [Hook] When PATH ends in `:`, the hook drops that entry: the release in the top folder is refused, and the message names it as another gitleaks
+- **Severity:** Low. It needs the release in the checkout's top folder and a PATH ending in `:`, and it fails closed. But design.md says the hook runs the release "wherever it is on PATH", and the message it gives is wrong: it names the release itself as "isn't the one CI runs".
+- **Route to:** Developer
+- **Stage of origin:** 2 Build. The test covers a middle empty entry, not a trailing one.
+- **Build:** f24f778
+- **Steps to reproduce:**
+  1. Make a fresh repository with f24f778's hook and script, and run `pre-commit install`.
+  2. Copy the release's file to the repository's top folder as `./gitleaks` (untracked).
+  3. Set `PATH` to `/usr/local/bin:/usr/bin:/bin:`, ending in `:`, with no other gitleaks on it.
+  4. Stage a clean change, and run `git commit -m x`.
+- **Expected:** the clean change commits, as it does when PATH ends in `:.` or has a leading or middle empty entry. POSIX reads a trailing empty entry as the current folder, and so does `command -v`.
+- **Actual** (`w1r15/logs/path-oddities-dash.txt` and `path-oddities-bash.txt`, the `trailing-empty` lines):
+  - rc 1, no commit, for a clean change and for a token alike.
+  - With `sh` as dash, the message is "The first gitleaks on your PATH, gitleaks, isn't the one CI runs (gitleaks 8.30.1 as released)…". With bash, it is "…, <repo>/./gitleaks, isn't…". Both name the release itself.
+  - With a trailing `.`, the same set-up works (`trailing-dot`).
+- **Cause:** `for dir in $PATH` with `IFS=:` splits `a:b:` into `a` and `b`. POSIX field splitting drops a final empty field. `command -v` still finds the file.
+- **Suggested fix:**
+  - Split a copy with one more colon: `p=$PATH:` and then `for dir in $p; do`.
+  - I tried this under dash and `bash --posix` (`w1r15/logs/trailing-colon-fix-trial.txt`). `/a:/b:` gives `/a`, `/b`, `.`, and `/a:/b`, `:/a`, `/a::/b` and `/a` split as they do now.
+  - Add "a trailing empty entry" to the looks-past test's cases.
+- **Linked AC:** AC-6
+- **Status:** Open
+
+**Mutants** (`w1r15/scripts/mutants17.py`, `w1r15/logs/mutants17-first.txt`). Each mutant is a `--shared` clone of f24f778 with one change, run against the hygiene tests with no gitleaks on PATH, as in CI's test job, and with the release on PATH. The control gives `97 passed, 9 skipped` and `106 passed`.
+- **P1 survives:** the script checks the release's digest but runs the first gitleaks on PATH. This is QA-48.
+- **Not run: the other 31** (P2 to P12, A1 to A5, G1 to G8, C1, C2, Y1, D1 to D4). This session's permission check refused the harness twice, as a destructive action, and I didn't work around it.
+  - They would have tested the PATH walk (P), the processor cases (A), the rules folder, the stop and the messages (G), the hook's config (C), CI's digest line (Y) and CONTRIBUTING's install (D), the same way.
+  - What I know of them without running them is in "Test notes". Y1's CI side ran on its own (below).
+
+### Test notes (round 17, not findings)
+- **CI's new line matches anywhere in the script** (`w1r15/scripts/ci-install-step.sh`, `w1r15/logs/ci-install-step.txt`). I ran the step's own text from `ci.yml` with `bash -e`, with a real download and four copies of the script:
+  - f24f778's script: rc 0.
+  - Another file's digest on the x86_64 line: rc 1 with the `::error::`. The hook refuses the release too.
+  - The right digest only in a comment (`# x86_64) release=88f91962…;;`) and another one on the x86_64 line: **rc 0**, but the hook refuses the release.
+  - `x86_64 | amd64)`: rc 1, though the hook works. This fails safe.
+  - `grep -q -x -F "  x86_64) release=…;;"` would match only the case line.
+  - The hygiene test's own pattern does anchor the case lines. But `_is_the_release` reads every `release=…;;` in the file, comments too.
+- **Nothing automatic checks the ARM64 digest.** design.md accepts a hand check against the release's checksums file, and I made that check (`w1r15/logs/digests.txt`: `00e91bbe…` is right).
+  - From reading the tests, not from a run (A2 didn't run): a wrong ARM64 digest would pass every test and CI, because `_hook_for` rewrites both digests and CI reads only the x86_64 line.
+  - Likewise from reading: with a wrong x86_64 digest, the 9 real-gitleaks tests skip on a PC with the release on PATH rather than fail, because `_NEEDS_THE_RELEASE` no longer recognises it. CI's new line is what catches that.
+- **CI's test job still has no gitleaks,** so the 9 real-gitleaks tests never run in CI. This is the enhancement idea from rounds 14 to 16. The SEC-30 test is among them. I ran it by hand with the real builds: it tells the release from the builds it must refuse (details in the private note).
+- **The processor, with a stand-in `uname`** (`w1r15/logs/arch-uname.txt`; this machine is x86-64 with no emulator):
+  - `aarch64` or `arm64` with only the x86-64 file: refused with "The first gitleaks on your PATH… isn't the one CI runs". That is true, but the file is 8.30.1 for the other processor.
+  - The ARM64 file on x86-64 (the digest matches, so it runs): the exec fails, and dash reads the file as a script and prints garbage. The commit is refused.
+  - `armv7l`, `i686` and `riscv64` get the processor message. An empty `uname -m` gives "…and this one is " with nothing after it.
+  - None of these can happen on a real PC, as far as I can tell.
+- **A literal `~` in PATH** (`PATH="~/.local/bin:$PATH"` in a profile; `w1r15/logs/tilde-lookup.txt`):
+  - Interactive bash finds gitleaks there. The hook's `sh` doesn't, as dash or as bash in POSIX mode, so it prints "gitleaks isn't on your PATH".
+  - This isn't new, and it comes from the contributor's PATH. A CONTRIBUTING line could say to use `$HOME` in PATH.
+- **A release file that isn't executable**, alone on PATH, gives "gitleaks isn't on your PATH" (`command -v` skips it). CONTRIBUTING's `install -m 755` avoids it.
+- **CONTRIBUTING's secret block in a plain local clone of the main checkout** (`w1r15/logs/block-runs.txt`):
+  - The object scan finds 1 leak, and the block exits 1. It is an unreachable blob, 8516c08: an earlier draft of `tests/test_repo_hygiene.py` whose `curl -u "deploy:{password}"` f-string matches `curl-auth-user`. It isn't a secret.
+  - No ref reaches it. `git clone /path` copies unreachable objects and a `--no-local` clone doesn't, so CI's fetch never sees it.
+  - Pruning the main checkout's unreachable objects would clear it. That is the owner's call.
+- **The install block leaves its temporary folder** (about 28 MB) behind (`w1r15/logs/install-blocks.txt`). This is like round 11's note on the secret block. Also, `gitleaks version` in the same shell still gives `command not found` on a new account. That is in the enhancement ideas already.
+- **The revision-2 PR draft in `.shop/private/` is stale** (`w1r15/logs/pr-draft-stale.txt`). It still reports "1439 passed", names `test_ac5_another_default_shell_is_caught` (gone since 4cdf796), and says CONTRIBUTING "keeps Fedora's package". These are for its refresh before Gate 3. Its AC-10 row is right.
+
+### Not run (round 17)
+- **A real ARM64 PC:** not run, as there is no ARM64 machine or emulator here (no qemu, no binfmt_misc). The ARM64 file's digest and install were checked, and the ARM64 branch was run with a stand-in `uname`.
+- **The other 31 mutants:** not run, because this session's permission check refused the harness (see "Mutants").
+- **`apt`/`dnf` installs:** not run, as they would change this container's system files. For Fedora's gitleaks, I used the package's file as Security extracted it from Fedora 45's repository (`$QA_WORK/sec/w1r15/`).
+- **A real GitHub Actions run:** not run, as there is no runner here. CI's changed step was run from its own text, with a real download.
+- **Other git releases:** not run. Only git 2.43.0 is installed here. The block's old-git case used a stand-in that refuses `--diff-merges`, as a git too old for that option does (`w1r15/oldgit/git`).
+
+### Result (round 17)
+
+- **Open:**
+  - QA-48 (Low, origin 2), found at f24f778;
+  - QA-49 (Low, origin 1), in the branch since 3bb255e;
+  - QA-50 (Low, origin 2), found at f24f778.
+- **Closed:**
+  - QA-45, fixed and verified at f24f778, details private. Its ledger category can be restored once Security verifies SEC-29.
+  - QA-46 and QA-47, fixed and verified at f24f778.
+  - Still closed: QA-41, QA-43 and QA-44, QA-36, QA-37, QA-38 and QA-39, and SEC-26's routes. The earlier items also stay closed, as in round 16.
+- **Verdict on f24f778: sign-off withheld.** QA-48, QA-49 and QA-50 are open.
+
+---
+
 ## Enhancement ideas (not defects)
 
 - **`enable`/`disable` wording on a failed deploy:** when a mod is enabled in the manifest but the subsequent deploy fails (e.g. read-only Data), the CLI prints `Enabled 'M2'` *before* the `! failed: link …` lines. The state is consistent and `verify` catches it, but leading with a success word then failing (exit 1) reads oddly. Consider deferring the success line until the deploy completes, or prefixing with "enabled in list; deploy incomplete".
