@@ -102,8 +102,12 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     assert f"releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz" in text
     assert f'echo "{digest}  gitleaks_{version}_linux_x64.tar.gz" | sha256sum -c -' in text
     assert "gitleaks 8.20.0 or newer" in text
-    hooks = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-    assert "gitleaks 8.20.0 or newer" in hooks and "8.19" not in hooks.replace(_HOOK_ENTRY, "")
+    # the hook runs its own build of that release, whatever is on your PATH (QA-41)
+    hooks = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    scans = [h for repo in hooks["repos"] for h in repo["hooks"] if h["id"] == "gitleaks"]
+    assert [(h["language"], h["additional_dependencies"]) for h in scans] == [
+        ("golang", [f"github.com/zricethezav/gitleaks/v8@v{version}"])]
+    assert "8.19" not in (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
 
 
 def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
@@ -111,7 +115,8 @@ def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
     with gitleaks on PATH and without the banner, so it can't leave one out
     or run one differently (QA-33)."""
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
-    block = re.findall(r"^\(\nset -e\nRUNNER_TEMP=\$\(mktemp -d\)\n(.*?)^\)$", text, re.MULTILINE | re.DOTALL)
+    block = re.findall(r"^\(\nset -e\nRUNNER_TEMP=\$\(mktemp -d\)\nunset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML\n(.*?)^\)$",
+                       text, re.MULTILINE | re.DOTALL)  # those would choose gitleaks' rules (QA-43)
     assert len(block) == 1, "the secret checks are no longer one bracketed block"
     in_ci = [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
              for step in _steps("secrets")[2:] for line in _run_lines(step["run"])]
@@ -594,8 +599,8 @@ def test_ac6_pre_commit_runs_the_same_checks():
     ids = {h["id"] for repo in hooks["repos"] for h in repo["hooks"]}
     assert {"ruff-check", "shellcheck", "gitleaks", "check-merge-conflict", "trailing-whitespace"} <= ids
     scans = [h for repo in hooks["repos"] for h in repo["hooks"] if h["id"] == "gitleaks"]
-    assert [(h["entry"], h.get("args"), h["pass_filenames"]) for h in scans] == [
-        (_HOOK_ENTRY, None, False)]
+    assert [(h["entry"], h.get("args"), h["pass_filenames"], h["language"]) for h in scans] == [
+        (_HOOK_ENTRY, None, False, "golang")]
     script = _HOOK_SCRIPT.read_text(encoding="utf-8")
     assert f"\nout=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?\n" in script
     assert '*"stderr is not empty"*)' in script and script.endswith('\nexit "$rc"\n')
@@ -624,9 +629,12 @@ def test_qa37_the_docs_say_which_commit_checks_ci_runs():
 _HOOK_SCAN = ("env -u GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never "
               "GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null "
               "GIT_CONFIG_KEY_2=core.bigFileThreshold GIT_CONFIG_VALUE_2=512m "
-              "gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow")
+              '"$gitleaks" git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow '
+              '--config "$check/default.toml" --gitleaks-ignore-path "$check"')
 #: The hook runs this script, which checks that gitleaks scans a staged change,
 #: then runs _HOOK_SCAN, failing when git printed an error to gitleaks (SEC-26).
+#: default.toml holds only gitleaks' own rules, so no file or variable of yours
+#: chooses them (QA-43).
 _HOOK_ENTRY = "sh tools/gitleaks-staged.sh"
 _HOOK_SCRIPT = ROOT / "tools" / "gitleaks-staged.sh"
 _HOOK_RUN = ["sh", str(_HOOK_SCRIPT)]
@@ -695,7 +703,7 @@ def test_qa36_your_git_settings_can_t_hide_a_change_from_the_secret_checks(tmp_p
     (repo / "staged.txt").write_text("staged-change\n", encoding="utf-8")
     run("add", "staged.txt")
     words = shlex.split(_HOOK_SCAN)
-    at = words.index("gitleaks")
+    at = words.index("$gitleaks")
     assert words[0] == "env" and words[at + 1:at + 4] == ["git", "--pre-commit", "--staged"]
     dropped = tuple(words[i + 1] for i, w in enumerate(words[:at]) if w == "-u")
     settings = dict(w.split("=", 1) for w in words[1:at] if "=" in w)
@@ -711,9 +719,13 @@ _STANDIN_GITLEAKS = """#!/bin/sh
 # stands in for gitleaks 8.30.1: its messages and exit codes, by what the test asks for
 if [ "$1" = version ]; then echo "${STANDIN_VERSION-8.30.1}"; exit 0; fi
 case " $* " in
-  *" --config "*)  # the hook's check of what it scans: run with no variables, so it reads a file
-    reads=$(cat "${0%/*}/reads")
+  *" --exit-code 42 "*)  # the hook's check of what it scans, in the repository named last
+    # what the build that runs reads: as a version manager picks one, by a pin in the
+    # folder it runs in or a variable, else by the file next to this one
+    if [ -f .standin-reads ]; then reads=$(cat .standin-reads); else reads=${STANDIN_READS-$(cat "${0%/*}/reads")}; fi
     if [ "$reads" = none ]; then echo 'unknown command "git" for "gitleaks"' >&2; exit 1; fi
+    eval "source=\\${$#}"
+    cd "$source" || exit 2
     case $reads in
       staged) git diff -U0 --no-ext-diff --staged . ;;
       history) git log -p ;;
@@ -791,7 +803,8 @@ def test_qa41_the_hook_scans_only_with_a_gitleaks_that_finds_a_staged_secret(tmp
                 'unknown command "git" for "gitleaks"\nThis gitleaks failed a test scan of a staged secret (exit 1, above).'
                 ) in leak.stderr
         assert (f'Until 8.20.0, gitleaks scans the history here, not your staged changes ("gitleaks version" printed '
-                f'"{release}"). Install gitleaks 8.20.0 or newer, as CONTRIBUTING.md shows') in leak.stderr
+                f'"{release}"). Run the hook through pre-commit, which builds its own gitleaks, as CONTRIBUTING.md '
+                'shows') in leak.stderr
 
 
 @pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "sh")), reason="needs git and sh")
@@ -833,7 +846,90 @@ def test_qa41_the_hook_says_when_gitleaks_isn_t_installed(tmp_path):
     result = subprocess.run([shutil.which("sh"), str(_HOOK_SCRIPT)], cwd=tmp_path, capture_output=True, text=True,
                             env={**os.environ, "PATH": str(empty)})
     assert result.returncode == 1 and result.stderr == (
-        "gitleaks isn't on your PATH. Install gitleaks 8.20.0 or newer, as CONTRIBUTING.md shows\n")
+        "gitleaks isn't on the hook's PATH. Run the hook through pre-commit, which builds its own, as CONTRIBUTING.md "
+        "shows\n")
+
+
+def _staged_repo(tmp_path: Path, content: str = "change\n") -> Path:
+    """A new repository with change.txt staged, made without your git settings."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    (repo / "change.txt").write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "change.txt"], env=env, check=True)
+    return repo
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "sh")), reason="needs git and sh")
+@pytest.mark.parametrize("route", ["a pin in the folder", "a variable", "a relative PATH entry"])
+def test_qa41_the_check_and_the_scan_run_the_same_gitleaks(tmp_path, route):
+    """A version manager (asdf, mise) picks the gitleaks to run on each call,
+    by a pin in the folder or a variable, and a relative PATH entry names a
+    different file in each folder. The check ran in a folder of its own with
+    no variables, so it could get a gitleaks that scans staged changes while
+    the scan got one that reads the history and passed a staged secret (QA-41).
+    pre-commit now runs the hook with a gitleaks it built, and the check runs
+    the file the scan runs, from the same folder, with the same variables."""
+    repo = _staged_repo(tmp_path)
+    extra = {}
+    if route == "a pin in the folder":
+        (repo / ".standin-reads").write_text("history", encoding="utf-8")
+    elif route == "a variable":
+        extra["STANDIN_READS"] = "history"
+    else:
+        (repo / "old").mkdir()
+        (repo / "old" / "gitleaks").write_text(_STANDIN_GITLEAKS, encoding="utf-8")
+        (repo / "old" / "gitleaks").chmod(0o755)
+        (repo / "old" / "reads").write_text("history", encoding="utf-8")
+        extra["PATH"] = os.pathsep.join(("old", str(tmp_path / "bin"), os.environ["PATH"]))
+    run = _guarded_runs(tmp_path, cwd=repo, extra=extra)["hook"]
+    for how in ("leak", "clean"):
+        refused = run(how)
+        assert refused.returncode == 1 and "leaks found" not in refused.stdout, how
+        assert "This gitleaks missed a test secret staged for it, so it would miss yours." in refused.stderr, how
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "sh")), reason="needs git and sh")
+@pytest.mark.parametrize("setting", ["a global attributes file", "a global ignore file", "a relative TMPDIR"])
+def test_qa44_the_hook_s_check_works_with_your_default_git_files(tmp_path, setting):
+    """git reads an attributes file and an ignore file from ~/.config/git even
+    with no settings file, so one covering .txt files hid the check's marker
+    or kept git from staging it, and a relative TMPDIR broke the check's paths:
+    the hook then refused every commit, twice blaming gitleaks (QA-44)."""
+    repo = _staged_repo(tmp_path)
+    config = tmp_path / "home" / ".config"
+    (config / "git").mkdir(parents=True)
+    extra = {"HOME": str(tmp_path / "home"), "XDG_CONFIG_HOME": str(config)}
+    if setting == "a global attributes file":
+        (config / "git" / "attributes").write_text("*.txt -diff\n", encoding="utf-8")
+    elif setting == "a global ignore file":
+        (config / "git" / "ignore").write_text("*.txt\n", encoding="utf-8")
+    else:
+        (repo / "temp").mkdir()
+        extra["TMPDIR"] = "temp"
+    run = _guarded_runs(tmp_path, cwd=repo, extra=extra)["hook"]
+    clean = run("clean")
+    assert clean.returncode == 0 and "no leaks found" in clean.stdout and clean.stderr == ""
+    leak = run("leak")
+    assert leak.returncode == 1 and "leaks found: 1" in leak.stdout
+    if setting == "a relative TMPDIR":
+        assert list((repo / "temp").iterdir()) == []
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "sh")), reason="needs git and sh")
+def test_qa43_the_hook_stops_at_a_gitleaksignore_in_your_checkout(tmp_path):
+    """gitleaks always reads a .gitleaksignore in the folder it scans, which
+    lists findings to pass, so an untracked one could let a staged secret
+    through (QA-43). The tests refuse a tracked one."""
+    repo = _staged_repo(tmp_path)
+    (repo / ".gitleaksignore").write_text("change.txt:generic-api-key:1\n", encoding="utf-8")
+    run = _guarded_runs(tmp_path, cwd=repo)["hook"]
+    for how in ("leak", "clean"):
+        stopped = run(how)
+        assert stopped.returncode == 1 and stopped.stdout == "", how
+        assert stopped.stderr == ("There is a .gitleaksignore in the top folder. gitleaks reads it, so it could hide a "
+                                  "secret. Move it away, then commit again\n"), how
 
 
 _TOKEN = "ghp_" + "Z4nd0mT0k3nV4lu3F0rT3st1ngPurp0s3s99"  # built here, so no file holds it whole
@@ -893,6 +989,50 @@ def test_sec26_the_block_fails_under_a_git_that_doesn_t_know_its_options(tmp_pat
         assert ("git printed an error (above)" in ran.stdout) == (path != os.environ["PATH"])
         assert ("leaks found: 1" in ran.stdout) == (path == os.environ["PATH"])
 
+
+
+_NO_RULES = '[[rules]]\nid = "nothing"\nregex = "matches-nothing-here"\n'
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "gitleaks", "sh")), reason="needs git, gitleaks and sh")
+@pytest.mark.parametrize("how", ["GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML", "a .gitleaks.toml in the checkout"])
+def test_qa43_your_gitleaks_rules_can_t_hide_a_staged_token_from_the_hook(tmp_path, how):
+    """With the real gitleaks: these choose gitleaks' rules in place of its
+    own, so rules that find nothing let a staged token through the hook, which
+    showed Passed (QA-43). The hook gives gitleaks its own rules."""
+    repo = _staged_repo(tmp_path, f'token = "{_TOKEN}"\n')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GITLEAKS_"))}
+    env.update(GIT_CONFIG_GLOBAL=str(tmp_path / "none"), GIT_CONFIG_NOSYSTEM="1")
+    (tmp_path / "rules.toml").write_text(_NO_RULES, encoding="utf-8")
+    shown = {"GITLEAKS_CONFIG": str(tmp_path / "rules.toml"), "GITLEAKS_CONFIG_TOML": _NO_RULES}
+    if how in shown:
+        env[how] = shown[how]
+    else:
+        (repo / ".gitleaks.toml").write_text(_NO_RULES, encoding="utf-8")
+    found = subprocess.run(_HOOK_RUN, cwd=repo, env=env, capture_output=True, text=True)
+    assert found.returncode == 1 and "leaks found: 1" in found.stdout, found.stdout + found.stderr
+    # the same gitleaks with those rules finds nothing, so it's the hook that keeps them out
+    bare = subprocess.run(["gitleaks", "git", "--pre-commit", "--staged", "--no-banner", "."], cwd=repo, env=env,
+                          capture_output=True, text=True)
+    assert bare.returncode == 0 and "no leaks found" in bare.stderr
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "gitleaks", "bash")), reason="needs git, gitleaks and bash")
+@pytest.mark.parametrize("how", ["GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML"])
+def test_qa43_your_gitleaks_variables_can_t_hide_a_token_from_the_block(tmp_path, how):
+    """With the real gitleaks: CONTRIBUTING.md's block, run by hand, used the
+    rules these name, so it could pass a history CI refuses (QA-43)."""
+    repo = _staged_repo(tmp_path, f'token = "{_TOKEN}"\n')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GITLEAKS_"))}
+    env.update(GIT_CONFIG_GLOBAL=str(tmp_path / "none"), GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                    "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "token"], env=env, check=True)
+    (tmp_path / "rules.toml").write_text(_NO_RULES, encoding="utf-8")
+    env[how] = {"GITLEAKS_CONFIG": str(tmp_path / "rules.toml"), "GITLEAKS_CONFIG_TOML": _NO_RULES}[how]
+    text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    block = re.findall(r"^\(\nset -e\n.*?^\)$", text, re.MULTILINE | re.DOTALL)[0]
+    ran = subprocess.run(["bash", "-c", block], cwd=repo, env=env, capture_output=True, text=True)
+    assert ran.returncode == 1 and "leaks found: 1" in ran.stdout, ran.stdout + ran.stderr
 
 
 @pytest.mark.skipif(not all(shutil.which(t) for t in ("git", "bash", "sed")), reason="needs git, bash and sed")

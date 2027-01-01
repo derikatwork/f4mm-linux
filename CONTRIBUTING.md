@@ -12,21 +12,25 @@ could break that promise needs a test that proves it doesn't.
 
 ## Set up
 
-You need Python 3.11 or newer, git 2.31 or newer, 7-Zip, bsdtar, shellcheck and
-gitleaks 8.20.0 or newer (8.19.0 added the `gitleaks git` command, but it fails in that
-release, and until 8.20.0 its scan of your staged changes reads the history instead: the
-commit hook first stages a test secret in a repository of its own, and refuses a gitleaks
-that doesn't find it), plus the libraries Qt needs for the desktop app.
+You need Python 3.11 or newer, git 2.31 or newer, Go, 7-Zip, bsdtar, shellcheck and
+gitleaks 8.20.0 or newer, plus the libraries Qt needs for the desktop app.
+
+The commit hook doesn't use your gitleaks. The first time it runs, pre-commit builds the
+hook's own with Go, at the release CI uses. That needs the network, takes about half a
+minute, and leaves about 200 MB in Go's build cache (`go clean -cache` empties it). Until
+8.20.0, gitleaks scans the history when asked for your staged changes, and a version
+manager can pick a different gitleaks in each folder, so the hook runs only the one it
+built. Your gitleaks runs the secret checks below, as CI does.
 
 ```bash
 # Ubuntu 24.04 and newer:
-sudo apt install python3-venv 7zip libarchive-tools shellcheck libxcb-cursor0
+sudo apt install python3-venv golang-go 7zip libarchive-tools shellcheck libxcb-cursor0
 # Fedora (its gitleaks package is 8.30.1, the version CI uses):
-sudo dnf install python3 7zip bsdtar ShellCheck gitleaks xcb-util-cursor xcb-util-wm
+sudo dnf install python3 golang 7zip bsdtar ShellCheck gitleaks xcb-util-cursor xcb-util-wm
 ```
 
-Ubuntu 24.04's own gitleaks package is 8.16, which is too old: the secret scan and the
-commit hook stop with `unknown command "git"`. Install the release CI uses instead,
+Ubuntu 24.04's own gitleaks package is 8.16, which is too old: the secret checks below
+stop with `unknown command "git"`. Install the release CI uses instead,
 checked against its checksum (for x86-64 PCs; on other processors, take the matching
 file from the release page and check it against the release's checksums file):
 
@@ -86,6 +90,7 @@ works in a new temporary folder and stops at the first check that fails:
 (
 set -e
 RUNNER_TEMP=$(mktemp -d)
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
 scan gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
   "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
@@ -108,7 +113,10 @@ the template folder for new repositories don't change what these checks see. The
 hook scans only your staged changes, as `git diff` shows them: it overrides your colour
 settings, attributes file and big-file threshold, also when given as `git -c` for the
 commit, but attributes you set in `.git/info/attributes`, or in a `.gitattributes` you
-add (the tests refuse one), can still hide a change from it, though not from the block above. gitleaks stops reading at the first error git prints,
+add (the tests refuse one), can still hide a change from it, though not from the block
+above. gitleaks' rules are its own in both: they ignore `GITLEAKS_CONFIG` and
+`GITLEAKS_CONFIG_TOML`, and the hook ignores a `.gitleaks.toml` in your checkout and
+stops if there is a `.gitleaksignore` there. gitleaks stops reading at the first error git prints,
 and passes all the same: older git doesn't know an option the block uses, and git refuses
 a repository another user owns unless `safe.directory` names it in your git config (the
 hook doesn't see `git -c`). So the block and the hook fail then, saying git printed an

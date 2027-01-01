@@ -10,7 +10,7 @@ so most of the app-design sections below are "none".
   3. makes a change, and the hooks run on each commit;
   4. opens a PR, which pre-fills the checklist;
   5. CI runs lint, the secret scan and the tests.
-  - Where it can go wrong: gitleaks isn't installed. The pre-commit hook then fails with "Executable `gitleaks` not found", and CONTRIBUTING.md names the package for each distro.
+  - Where it can go wrong: Go isn't installed. pre-commit then tries to download one for the hook's build, and without the network the commit stops with pre-commit's own error. CONTRIBUTING.md names the Go package for each distro. (Until revision 2's QA-41 fix, this was gitleaks not being installed.)
 - **Security researcher:** reads SECURITY.md and uses Security tab → Report a vulnerability. The issue chooser also links to that form, so nobody has to file a public issue first.
 - **Bug reporter:** opens New issue and gets the bug form. It asks for the game, the Lutris type, the distro, the app version, steps and the log, all with plain-language hints.
 
@@ -22,7 +22,9 @@ None: no app screens change. The GitHub forms are laid out by GitHub. Their fiel
 | --- | --- | --- |
 | Issue chooser | contact link | "Report a security problem privately" / "Please don't open a public issue for security problems. See SECURITY.md." |
 | Bug form | intro | "Thanks for reporting! The details below help us reproduce the problem. **Security problem?** Please don't file it here: see SECURITY.md." |
-| Pre-commit | gitleaks missing | pre-commit's own message, "Executable `gitleaks` not found"; CONTRIBUTING.md gives the install command |
+| Pre-commit | Go missing and no network | pre-commit's own message, "An unexpected error has occurred: URLError: …", and the commit doesn't go through; CONTRIBUTING.md gives the install command |
+| Pre-commit | a `.gitleaksignore` in the checkout | "There is a .gitleaksignore in the top folder. gitleaks reads it, so it could hide a secret. Move it away, then commit again" |
+| Pre-commit | a gitleaks that misses a staged test secret (only when the script is run outside pre-commit) | "This gitleaks missed a test secret staged for it, so it would miss yours." then "Until 8.20.0, gitleaks scans the history here, not your staged changes ("gitleaks version" printed "…"). Run the hook through pre-commit, which builds its own gitleaks, as CONTRIBUTING.md shows" |
 
 ## Text-handling rules (fields that are searched, sorted, compared or unique)
 None: this item adds no app input fields.
@@ -40,7 +42,10 @@ None changed. The app keeps the Qt Fusion palette it already uses; the Designer'
   - every action pinned to a full commit SHA with the tag in a comment;
   - `persist-credentials: false`;
   - no `pull_request_target`, and no untrusted `${{ }}` expressions inside `run:`.
-- **Pre-commit:** the pre-commit-hooks basics, ruff-check 0.17.8 and shellcheck-py 0.11.0.1. gitleaks runs as a `system` hook, because its upstream Go hook would make every contributor download a Go toolchain.
+- **Pre-commit:** the pre-commit-hooks basics, ruff-check 0.17.8 and shellcheck-py 0.11.0.1.
+  - **gitleaks (revised 2027-01-01, owner's decision on QA-41):** the hook is a local `language: golang` hook with `additional_dependencies: ["github.com/zricethezav/gitleaks/v8@v8.30.1"]`. pre-commit builds that release once, with the contributor's Go (or one it downloads when there is none), and puts it first on the hook's PATH. Go's checksum database checks the module. The first design ran the contributor's gitleaks (`language: system`) to spare contributors a Go toolchain; three retests of QA-41 showed that the contributor's environment (PATH, a version manager's pin or variable, a relative PATH entry) can hand the hook a gitleaks that reads the history, so the owner chose the pinned build (swarm note in `.shop/private/`).
+  - `tools/gitleaks-staged.sh` still stages a test secret first and scans only if gitleaks finds it, running the same file from the same folder with the same variables (less git's own). It gives gitleaks its own rules (`--config` with `[extend] useDefault = true`), stops at a `.gitleaksignore` in the checkout (QA-43), and keeps the check clear of git's default attributes and ignore files and a relative TMPDIR (QA-44).
+  - Measured: the first commit takes 23 s with Fedora 45's Go 1.27.5 and 30 s with Ubuntu 24.04's Go 1.22.2 (which fetches the Go 1.24.11 toolchain gitleaks needs from the module proxy), and leaves about 25 MB in pre-commit's cache and 190 MB in Go's build cache. Not run: pre-commit's own Go download, as go.dev isn't reachable from the shop's container.
 - **`[tool.ruff.lint] select = ["F"]`** in pyproject.toml. Ruff 0.17's built-in defaults report 133 issues on main, against 0 with the pyflakes rules the project has always used. Pinning the rule set keeps "what passes" from changing with a ruff upgrade. Widening the rules is a backlog item.
 - **License metadata:** no `license =` field is added to pyproject.toml.
   - setuptools already puts LICENSE into the wheel (verified: `License-File: LICENSE`).
@@ -59,7 +64,8 @@ All are dev and CI tools. Nothing is added to what users install.
 | pre-commit | runs the checks on commit | active | MIT |
 | pre-commit-hooks v6.0.0 | whitespace, YAML/TOML, merge-conflict and big-file checks | active | MIT |
 | shellcheck-py v0.11.0.1 | shellcheck for pre-commit | active | MIT (wrapper); ShellCheck is GPL-3.0, run as a tool and not linked or shipped |
-| gitleaks 8.30.1 | secret scan | active | MIT |
+| gitleaks 8.30.1 | secret scan (CI's release download, and the hook's own build from the Go module) | active | MIT |
+| Go (contributor's machine only) | builds the hook's gitleaks once | Go team, active | BSD-3-Clause |
 | actions/checkout v7.0.1, actions/setup-python v7.1.0 | CI | GitHub | MIT |
 | uv (contributor's machine only) | regenerates the hash-locked `requirements/*.txt`; CI doesn't use it | Astral, active | MIT or Apache-2.0 |
 
