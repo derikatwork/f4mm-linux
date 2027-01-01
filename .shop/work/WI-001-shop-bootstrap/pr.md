@@ -19,7 +19,7 @@ BETH Mod Manager was public with no license (legally "all rights reserved"), no 
 - **Hash-locked CI installs** (`requirements/ci.txt`, `requirements/lint.txt`): every package CI installs, with its hashes, and the app installed with `--no-deps --no-build-isolation`. Added in round 1, because the red team found that the new CI file installed unpinned packages (half of SEC-6).
 - **`.shop/`**: the shop's ledger, backlog and this work item's reports from the **baseline review of main** by all seven roles. Their findings are pre-existing and are proposed as WI-002 onward in `.shop/backlog.md`.
 
-No app code changes: nothing under `bethmm/` or `install.sh`. Under `tools/`, only the commit hook's new `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh`.
+One app fix: `bethmm/archive.py` now renames backslash-named files in sorted order, so a test CI's first run failed passes on every filesystem (DEV-2, the owner's decision). Nothing in `install.sh` changes. Under `tools/`, only the commit hook's new `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh`.
 
 ## How it was tested
 
@@ -34,7 +34,7 @@ No app code changes: nothing under `bethmm/` or `install.sh`. Under `tools/`, on
 | AC-7 | `test_ac7_templates_ask_for_what_a_bug_report_needs` | pass |
 | AC-8 | `test_ac8_changelog_keeps_a_changelog`, `test_ac8_every_image_is_in_the_asset_record` | pass |
 | AC-9 | inspection: reports in `.shop/work/WI-001-shop-bootstrap/` and `.shop/private/`; ledger rows | see the Gate 3 checklist |
-| AC-10 | full suite on the branch; `git diff 9727b69 --stat -- bethmm install.sh` is empty, and `tools/` gains only `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh` | see the Gate 3 checklist |
+| AC-10 | full suite on the branch; `git diff 9727b69 --stat -- install.sh` is empty, `bethmm/` changes only DEV-2's fix, and `tools/` gains only `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh` | see the Gate 3 checklist |
 
 ## Migration notes
 None. No schema or data change.

@@ -128,7 +128,7 @@ None: no schema change. Rolling back WI-001 means reverting its commit; nothing 
 | AC-7 | unit | templates | fields present; YAML valid (`test_ac7_*`) |
 | AC-8 | unit + git | CHANGELOG.md, ASSETS.md | Keep a Changelog layout; every image listed (`test_ac8_*`) |
 | AC-9 | inspection | `.shop/` | five role reviews present; ledger rows for every finding; nothing private outside `.shop/private/` (secret scan and grep) |
-| AC-10 | regression | full suite | every main test passes; `git diff 9727b69 --stat -- bethmm install.sh` is empty, and under `tools/` only `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh` are added |
+| AC-10 | regression | full suite | every main test passes; `git diff 9727b69 --stat -- install.sh` is empty; `bethmm/` changes only `_split_backslash_names`'s loop (DEV-2); and under `tools/` only `tools/gitleaks-staged.sh` and `tools/gitleaks-release.sh` are added |
 
 ## Assets (Artist): asset · source · license
 No new assets. Existing ones are recorded in ASSETS.md: the icon is an original SVG, and the four screenshots come from the app via `tools/make_screenshots.py` with invented data. All are MIT. The Artist's baseline review is in `artist-review.md`.

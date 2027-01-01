@@ -390,7 +390,9 @@ def _split_backslash_names(dest: Path, warnings: list[str]) -> None:
     pending: list[tuple[Path, str]] = []
     for dirpath, _dirnames, filenames in os.walk(dest):
         pending.extend((Path(dirpath), name) for name in filenames if "\\" in name)
-    for folder, name in pending:
+    # in sorted order, not the order the filesystem lists them, which decides
+    # the spelling of a folder that names differ on only in case (DEV-2)
+    for folder, name in sorted(pending):
         source = folder / name
         if source.is_symlink():
             continue

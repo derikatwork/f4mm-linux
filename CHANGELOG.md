@@ -15,6 +15,11 @@ All notable changes to BETH Mod Manager are recorded here. The format follows
 - CI installs its Python packages from hash-locked lists (`requirements/`).
 - `ASSETS.md`, recording the source and license of every image in the repository.
 
+### Fixed
+
+- A zip made on Windows, whose folder names differ only in case, now unpacks to the same
+  folder spelling on every Linux filesystem.
+
 ## 0.1.0 — not yet tagged
 
 The first version, built in four phases between October and November 2026.
