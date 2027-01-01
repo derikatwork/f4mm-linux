@@ -78,7 +78,7 @@ def test_ac2_contributing_shows_the_ci_checks():
     text = re.sub(r"[ \t]*\\\n[ \t]*", " ", (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8"))
     for command in (
         "ruff check bethmm tests tools",
-        "shellcheck install.sh tools/gitleaks-staged.sh",
+        "shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh",
         "QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q",
         "pre-commit run --all-files",
     ):
@@ -108,9 +108,9 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
     # the ARM64 form: the same three names with arm64, and CI's ARM64 checksum (SEC-33)
     assert text.count(f"gitleaks_{version}_linux_x64.tar.gz") == 3 and "put\n`arm64` for `x64`" in text
     assert f"the checksum\n`{env['GITLEAKS_SHA256_ARM64']}` for the one shown" in text
-    # the hook runs only the release's files, by their SHA-256, and CI checks that
-    # both are the files it downloads and checks (QA-41, SEC-29, SEC-30, SEC-33)
-    script = _HOOK_SCRIPT.read_text(encoding="utf-8")
+    # the hook and the block run only the release's files, by their SHA-256, and CI
+    # checks that both are the files it downloads and checks (QA-41, SEC-29, SEC-30, SEC-33)
+    script = _RELEASE_SCRIPT.read_text(encoding="utf-8")
     assert re.findall(r"^  (.*?)\) release=[0-9a-f]{64};;$", script, re.MULTILINE) == ["x86_64", "aarch64 | arm64"]
     assert script.count(f"gitleaks {version} as released") == 3
     assert _run_lines(_steps("secrets")[1]["run"])[4:] == list(_CI_HOOK_RELEASE)
@@ -122,19 +122,19 @@ def test_ac2_gitleaks_release_is_the_same_everywhere():
 
 def test_ac2_contributing_runs_the_secret_checks_as_ci_does():
     """CONTRIBUTING.md gives CI's secret checks as one block, line for line,
-    with gitleaks on PATH and without the banner, so it can't leave one out
-    or run one differently (QA-33)."""
+    with the release the hook's script finds and without the banner, so it
+    can't leave one out or run one differently (QA-33)."""
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     header = ["(", "set -e", "RUNNER_TEMP=$(mktemp -d)",
               "unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML",  # those would choose gitleaks' rules (QA-43)
-              *_BLOCK_RELEASE_CHECK]  # and the first gitleaks on PATH must be the release (SEC-36)
+              *_BLOCK_RELEASE_CHECK]  # and it runs the release the hook's script finds (SEC-36)
     block = re.findall("^" + re.escape("\n".join(header) + "\n") + r"(.*?)^\)$", text, re.MULTILINE | re.DOTALL)
     assert len(block) == 1, "the secret checks are no longer one bracketed block"
-    in_ci = [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
+    in_ci = [line.replace('"$RUNNER_TEMP/gitleaks"', '"$gl"').replace(" --no-banner", "")
              for step in _steps("secrets")[2:] for line in _run_lines(step["run"])]
     in_ci = [line for i, line in enumerate(in_ci) if line != _SCAN_GUARD or _SCAN_GUARD not in in_ci[:i]]  # once
     assert _run_lines(block[0]) == in_ci
-    assert in_ci == [line.replace('"$RUNNER_TEMP/gitleaks"', "gitleaks").replace(" --no-banner", "")
+    assert in_ci == [line.replace('"$RUNNER_TEMP/gitleaks"', '"$gl"').replace(" --no-banner", "")
                      for line in [_SCAN_GUARD, _CI_SECRET_SCAN, *_CI_OBJECT_SCAN, *_CI_LFS_CHECK]]
 
 
@@ -222,7 +222,7 @@ def _check_ac5(workflow: dict) -> None:
     assert workflow["concurrency"] == {"group": "ci-${{ github.ref }}",
                                        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
     assert "ruff check bethmm tests tools" in _runs("lint")
-    assert "shellcheck install.sh tools/gitleaks-staged.sh" in _runs("lint")
+    assert "shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh" in _runs("lint")
     assert "sha256sum -c" in _runs("secrets")
     assert re.search(r"gitleaks\S*\s+git\b", _runs("secrets"))
     checkout = next(s for s in _steps("secrets") if s.get("uses", "").startswith("actions/checkout@"))
@@ -334,33 +334,33 @@ _CI_OBJECT_SCAN = [
     'scan "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"',
 ]
 #: gitleaks stops reading at the first line git writes to stderr and passes all
-#: the same, so each scan runs through this, which fails then (SEC-26).
-_SCAN_GUARD = ('''scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\\n' "$out"; case $out in *"stderr is not empty"*) '''
+#: the same, so each scan runs through this, which fails then (SEC-26). When
+#: gitleaks fails, its own lines say why.
+_SCAN_GUARD = ('''scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\\n' "$out"; case $rc:$out in 0:*"stderr is not empty"*) '''
                '''echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run '''
                '''it again"; return 1;; esac; return "$rc"; }''')
 _CI_SECRET_SCAN = 'scan "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git'
 
 #: The commit hook runs only the gitleaks files CI downloads and checks, so CI
-#: fails when the hook's script doesn't name each one's SHA-256, on a line of
-#: its own (SEC-30, SEC-33). The ARM64 archive is downloaded for this only.
+#: fails when the script that finds them doesn't name each one's SHA-256, on a
+#: line of its own (SEC-30, SEC-33). The ARM64 archive is downloaded for this only.
 _CI_HOOK_RELEASE = (
     '''grep -q -x -F "  x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" '''
-    '''"$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name the '''
+    '''"$GITHUB_WORKSPACE/tools/gitleaks-release.sh" || { echo "::error::tools/gitleaks-release.sh doesn't name the '''
     '''x86-64 release's SHA-256, so the commit hook would refuse it"; exit 1; }''',
     'curl -sSLf -o gitleaks-arm64.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/'
     'gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"',
     'echo "${GITLEAKS_SHA256_ARM64}  gitleaks-arm64.tar.gz" | sha256sum -c -',
     '''grep -q -x -F "  aarch64 | arm64) release=$(tar -xzOf gitleaks-arm64.tar.gz gitleaks | sha256sum | '''
-    '''cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh '''
+    '''cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-release.sh" || { echo "::error::tools/gitleaks-release.sh '''
     '''doesn't name the ARM64 release's SHA-256, so the commit hook would refuse it"; exit 1; }''',
 )
-#: CONTRIBUTING.md's block checks the same before its scans (SEC-36).
+#: CONTRIBUTING.md's block finds the release with the hook's own script and
+#: runs that file (SEC-36), pasted from the top folder, which holds it (SEC-37).
 _BLOCK_RELEASE_CHECK = (
-    '''gl=$(command -v gitleaks) || { echo "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as Set up '''
-    '''shows"; exit 1; }''',
-    '''grep -q -F ") release=$(sha256sum < "$gl" | cut -d ' ' -f 1);;" tools/gitleaks-staged.sh || { echo "The first '''
-    '''gitleaks on your PATH, $gl, isn't the one CI runs (gitleaks 8.30.1 as released). Install that one as Set up '''
-    '''shows, first on your PATH"; exit 1; }''',
+    '''[ -f tools/gitleaks-release.sh ] || { echo "Paste this block from the top folder of your checkout, which '''
+    '''holds tools/gitleaks-release.sh"; exit 1; }''',
+    'gl=$(sh tools/gitleaks-release.sh) || exit 1',
 )
 
 _CI_JOBS = {
@@ -369,7 +369,7 @@ _CI_JOBS = {
         "actions/setup-python",
         ["python -m pip install --require-hashes -r requirements/lint.txt"],
         ["ruff check bethmm tests tools"],
-        ["shellcheck install.sh tools/gitleaks-staged.sh"],
+        ["shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh"],
     ],
     "secrets": [
         "actions/checkout",
@@ -635,13 +635,17 @@ def test_ac6_pre_commit_runs_the_same_checks():
     hooks = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     ids = {h["id"] for repo in hooks["repos"] for h in repo["hooks"]}
     assert {"ruff-check", "shellcheck", "gitleaks", "check-merge-conflict", "trailing-whitespace"} <= ids
+    # the whole hook, and no setting above it, so no stage, type or file filter
+    # can keep it from a commit (SEC-38); always_run: pre-commit skips a hook when
+    # no regular file is staged (SEC-35)
+    assert set(hooks) == {"repos"}
     scans = [h for repo in hooks["repos"] for h in repo["hooks"] if h["id"] == "gitleaks"]
-    # always_run: pre-commit skips a hook when no regular file is staged (SEC-35)
-    assert [(h["entry"], h.get("args"), h["pass_filenames"], h["language"], h.get("always_run")) for h in scans] == [
-        (_HOOK_ENTRY, None, False, "system", True)]
+    assert scans == [{"id": "gitleaks", "name": "gitleaks (secret scan of the staged changes)", "entry": _HOOK_ENTRY,
+                      "language": "system", "pass_filenames": False, "always_run": True}]
     script = _HOOK_SCRIPT.read_text(encoding="utf-8")
+    assert '\ngitleaks=$(sh "$here/gitleaks-release.sh") || exit 1\n' in script
     assert f"\nout=$({_HOOK_SCAN} 2>&1) && rc=0 || rc=$?\n" in script
-    assert '*"stderr is not empty"*)' in script and script.endswith('\nexit "$rc"\n')
+    assert '\ncase $rc:$out in\n  0:*"stderr is not empty"*)\n' in script and script.endswith('\nexit "$rc"\n')
 
 
 
@@ -677,6 +681,8 @@ _HOOK_SCAN = ("unset GIT_CONFIG_PARAMETERS GIT_ATTR_SOURCE; "
 _HOOK_ENTRY = "sh tools/gitleaks-staged.sh"
 _HOOK_SCRIPT = ROOT / "tools" / "gitleaks-staged.sh"
 _HOOK_RUN = ["sh", str(_HOOK_SCRIPT)]
+#: which finds gitleaks' release with this one, as CONTRIBUTING.md's block does
+_RELEASE_SCRIPT = ROOT / "tools" / "gitleaks-release.sh"
 
 
 @pytest.mark.skipif(not all(shutil.which(p) for p in ("git", "sed", "ssh-keygen")), reason="needs git, sed, ssh-keygen")
@@ -770,6 +776,7 @@ done
 case $STANDIN in
   stderr) echo 'ERR error="stderr is not empty"' >&2; echo "INF no leaks found" >&2; exit 0;;
   leak) echo "WRN leaks found: 1" >&2; exit 1;;
+  stderr-leak) echo 'ERR error="stderr is not empty"' >&2; echo "WRN leaks found: 1" >&2; exit 1;;
   clean) echo "INF no leaks found" >&2; exit 0;;
 esac
 exit 2
@@ -786,18 +793,27 @@ def _standin(folder: Path, name: str = "", passes_all: bool = False) -> Path:
     return folder / "gitleaks"
 
 
-def _hook_for(tmp_path: Path, x86_64: Path, arm64: Path | None = None) -> list[str]:
-    """The hook's script as it is written, but taking *x86_64* and *arm64* for
-    gitleaks' release on those processors, as it takes the release's own files."""
-    script = _HOOK_SCRIPT.read_text(encoding="utf-8")
+def _release_for(folder: Path, x86_64: Path, arm64: Path | None = None) -> Path:
+    """gitleaks-release.sh as it is written, in *folder*, but taking *x86_64* and
+    *arm64* for gitleaks' release on those processors, as it takes the release's
+    own files."""
+    script = _RELEASE_SCRIPT.read_text(encoding="utf-8")
     for arch, path in (("x86_64", x86_64), ("aarch64 | arm64", arm64 or x86_64)):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         script, count = re.subn(rf"(?m)^  {re.escape(arch)}\) release=[0-9a-f]{{64}};;$",
                                 f"  {arch}) release={digest};;", script)
         assert count == 1, arch
-    copy = tmp_path / "gitleaks-staged.sh"
-    copy.write_text(script, encoding="utf-8")
-    return ["sh", str(copy)]
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "gitleaks-release.sh").write_text(script, encoding="utf-8")
+    return folder / "gitleaks-release.sh"
+
+
+def _hook_for(tmp_path: Path, x86_64: Path, arm64: Path | None = None) -> list[str]:
+    """The hook's script as it is written, beside a _release_for() that takes
+    *x86_64* and *arm64* for gitleaks' release."""
+    _release_for(tmp_path, x86_64, arm64)
+    shutil.copy(_HOOK_SCRIPT, tmp_path / "gitleaks-staged.sh")
+    return ["sh", str(tmp_path / "gitleaks-staged.sh")]
 
 
 def _tools(folder: Path, *names: str) -> Path:
@@ -830,7 +846,8 @@ def test_sec26_a_scan_that_git_cut_short_fails(tmp_path, which):
     "stderr is not empty" and exits 0, so a staged secret, or a whole history,
     went unread and passed: under a git that doesn't know an option, in a
     repository git refuses (safe.directory), or with GIT_TRACE (SEC-26). The
-    hook and the block fail then, and keep gitleaks' own result otherwise."""
+    hook and the block fail then, and keep gitleaks' own result otherwise: when
+    it found a secret before git's error, they say only that."""
     run = _guarded_runs(tmp_path)[which]
     cut_short = run("stderr")
     assert cut_short.returncode == 1 and "git printed an error (above), so gitleaks read nothing" in (
@@ -838,10 +855,13 @@ def test_sec26_a_scan_that_git_cut_short_fails(tmp_path, which):
     assert 'error="stderr is not empty"' in cut_short.stdout  # gitleaks' own lines still shown
     assert run("leak").returncode == 1 and "leaks found: 1" in run("leak").stdout
     assert run("clean").returncode == 0 and "no leaks found" in run("clean").stdout
+    found_first = run("stderr-leak")
+    assert found_first.returncode == 1 and "leaks found: 1" in found_first.stdout
+    assert "git printed an error" not in found_first.stdout + found_first.stderr
 
 
 _NOT_THE_RELEASE = ("The first gitleaks on your PATH, {}, isn't the one CI runs (gitleaks 8.30.1 as released), and "
-                    "neither is any other there. Install that one as CONTRIBUTING.md shows, then commit again\n")
+                    "neither is any other there. Install that one as CONTRIBUTING.md shows, then try again\n")
 
 
 @pytest.mark.skipif(not all(shutil.which(t) for t in ("sh", "uname", "sha256sum")), reason="needs sh, uname, sha256sum")
@@ -854,7 +874,7 @@ def test_qa41_the_hook_runs_no_gitleaks_but_the_release(tmp_path, found):
     secrets CI finds (SEC-30). What a build prints for its version doesn't say
     which code it runs. So the hook runs only the release's own file, by its
     SHA-256, and refuses every commit while there is none on PATH."""
-    tools = _tools(tmp_path / "tools", "uname", "sha256sum")
+    tools = _tools(tmp_path / "tools", "sh", "uname", "sha256sum")
     path, shown = str(tools), "none"
     if found == "another build":
         shown = str(_standin(tmp_path / "bin", "8.19.3"))
@@ -868,7 +888,7 @@ def test_qa41_the_hook_runs_no_gitleaks_but_the_release(tmp_path, found):
         assert refused.returncode == 1 and refused.stdout == "", how
         assert refused.stderr == (_NOT_THE_RELEASE.format(shown) if found != "none" else
                                   "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as "
-                                  "CONTRIBUTING.md shows, then commit again\n"), how
+                                  "CONTRIBUTING.md shows, then try again\n"), how
 
 
 _ENTRIES = ["a folder", "the last folder", "a relative folder", "an empty entry", "an empty last entry",
@@ -922,7 +942,8 @@ def test_qa41_the_hook_takes_the_release_for_your_processor(tmp_path, machine):
                              env={**os.environ, "PATH": path, "STANDIN": "clean"})
         if machine == "riscv64":
             assert ran.returncode == 1 and ran.stderr == (
-                "The commit hook runs gitleaks 8.30.1 as released for x86-64 and ARM64 PCs, and this one is riscv64\n")
+                "The commit hook and the secret-check block run gitleaks 8.30.1 as released for x86-64 and ARM64 "
+                "PCs, and this one is riscv64\n")
         elif (first == x86_64) == (machine == "x86_64"):
             assert ran.returncode == 0 and "no leaks found" in ran.stdout, first
         else:
@@ -977,44 +998,56 @@ def test_qa43_the_hook_stops_at_a_gitleaksignore_in_your_checkout(tmp_path):
                                   "secret. Move it away, then commit again\n"), how
 
 
-def _block_check(tmp_path: Path, path: str) -> subprocess.CompletedProcess:
-    """CONTRIBUTING.md's block up to its scans, as written, run from a folder
-    holding the hook's script, with *path* as PATH."""
+def _block_check(tmp_path: Path, path: str, cwd: Path | None = None, before: str = "") -> subprocess.CompletedProcess:
+    """CONTRIBUTING.md's block up to its scans, as written, after *before*, run
+    from *cwd* with *path* as PATH, saying which gitleaks it would run."""
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     block = re.findall(r"^\(\nset -e\n.*?^\)$", text, re.MULTILINE | re.DOTALL)[0]
-    head = block[:block.index("\nscan() {")] + '\necho "checked"\n)'
-    return subprocess.run([shutil.which("bash"), "-c", head], cwd=tmp_path, capture_output=True, text=True,
-                          env={**os.environ, "PATH": path})
+    head = before + block[:block.index("\nscan() {")] + '\necho "checked $gl"\n)'
+    return subprocess.run([shutil.which("bash"), "-c", head], cwd=cwd or tmp_path, capture_output=True, text=True,
+                          env={**os.environ, "PATH": path, "TMPDIR": str(tmp_path)})
 
 
-@pytest.mark.skipif(not all(shutil.which(t) for t in ("bash", "sha256sum", "cut", "grep", "mktemp")),
-                    reason="needs bash, sha256sum, cut, grep and mktemp")
-@pytest.mark.parametrize("first", ["the release", "another build", "none"])
-def test_sec36_the_block_runs_only_with_the_release_first_on_path(tmp_path, first):
-    """CONTRIBUTING.md's block runs `gitleaks` from PATH, so another build first
+_BLOCK_CASES = ["the release", "another build first, the release after it", "another build only", "none",
+                "an alias", "a subfolder"]
+
+
+@pytest.mark.skipif(not all(shutil.which(t) for t in ("bash", "sh", "uname", "sha256sum", "mktemp")),
+                    reason="needs bash, sh, uname, sha256sum and mktemp")
+@pytest.mark.parametrize("case", _BLOCK_CASES)
+def test_sec36_the_block_runs_the_release_the_hook_s_script_finds(tmp_path, case):
+    """CONTRIBUTING.md's block ran `gitleaks` from PATH, so another build first
     there, such as a version manager's shim or a distro's package, could pass a
-    history CI refuses (SEC-36). It now stops unless the first gitleaks on PATH
-    has one of the hook's digests, as the hook requires."""
-    tools = _tools(tmp_path / "tools-bin", "sha256sum", "cut", "grep", "mktemp")
+    history CI refuses (SEC-36). It finds the release with the hook's own
+    script, as the hook does, and runs that file. Pasted outside the top folder,
+    or with gitleaks as an alias, it refused the release and blamed it (SEC-37,
+    QA-51): it says where to paste it, and an alias doesn't change what runs."""
+    tools = _tools(tmp_path / "tools-bin", "sh", "uname", "sha256sum", "mktemp")
     release = _standin(tmp_path / "release", "release")
     other = _standin(tmp_path / "other", "8.19.3")
-    (tmp_path / "tools").mkdir()
-    (tmp_path / "tools" / "gitleaks-staged.sh").write_text(
-        Path(_hook_for(tmp_path, release)[1]).read_text(encoding="utf-8"), encoding="utf-8")
-    shown = {"the release": release, "another build": other, "none": None}[first]
-    ran = _block_check(tmp_path, os.pathsep.join(([str(shown.parent)] if shown else []) + [str(release.parent) if
-                                                  first == "another build" else "", str(tools)]))
-    if first == "the release":
-        assert ran.returncode == 0 and ran.stdout == "checked\n", ran.stdout + ran.stderr
+    _release_for(tmp_path / "tools", release)
+    folders = {"another build first, the release after it": [other.parent, release.parent],
+               "another build only": [other.parent], "none": []}.get(case, [release.parent])
+    path = os.pathsep.join([*map(str, folders), str(tools)])
+    cwd = tmp_path / "tools" if case == "a subfolder" else tmp_path
+    before = f"shopt -s expand_aliases\nalias gitleaks={shlex.quote(str(other))}\n" if case == "an alias" else ""
+    ran = _block_check(tmp_path, path, cwd, before)
+    if case in ("the release", "another build first, the release after it", "an alias"):
+        assert ran.returncode == 0 and ran.stdout == f"checked {release}\n" and ran.stderr == "", (
+            ran.stdout + ran.stderr)
+        return
+    assert ran.returncode == 1, ran.stdout + ran.stderr
+    if case == "a subfolder":
+        assert ran.stdout == ("Paste this block from the top folder of your checkout, which holds "
+                              "tools/gitleaks-release.sh\n") and ran.stderr == ""
     else:
-        assert ran.returncode == 1 and ran.stderr == "", ran.stdout + ran.stderr
-        assert ran.stdout == (f"The first gitleaks on your PATH, {other}, isn't the one CI runs (gitleaks 8.30.1 as "
-                              "released). Install that one as Set up shows, first on your PATH\n" if shown else
-                              "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as Set up shows\n")
+        assert ran.stdout == "" and ran.stderr == (_NOT_THE_RELEASE.format(other) if case != "none" else
+                                                   "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, "
+                                                   "as CONTRIBUTING.md shows, then try again\n")
 
 
 def _is_the_release(path: str | None) -> bool:
-    digests = re.findall(r"release=([0-9a-f]{64});;", _HOOK_SCRIPT.read_text(encoding="utf-8"))
+    digests = re.findall(r"release=([0-9a-f]{64});;", _RELEASE_SCRIPT.read_text(encoding="utf-8"))
     return path is not None and hashlib.sha256(Path(path).read_bytes()).hexdigest() in digests
 
 
@@ -1032,7 +1065,9 @@ _TOKEN = "ghp_" + "Z4nd0mT0k3nV4lu3F0rT3st1ngPurp0s3s99"  # built here, so no fi
 @pytest.mark.parametrize("cause", ["GIT_TRACE", "safe.directory"])
 def test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks(tmp_path, cause):
     """With the real gitleaks: a staged token that git's error kept gitleaks
-    from reading fails the hook, not passes it."""
+    from reading fails the hook, not passes it. git's trace and its diff reach
+    gitleaks together, so a busy machine can let it read the token first, which
+    fails the hook too; a clean change shows the error alone (QA-52)."""
     if cause == "safe.directory" and os.geteuid() != 0:
         pytest.skip("needs root, to give the repository to another user")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -1052,7 +1087,13 @@ def test_sec26_the_hook_fails_when_git_prints_an_error_to_gitleaks(tmp_path, cau
         # `git -c safe.directory=... commit` gets past the check; the hook drops it
         env.update(GIT_CONFIG_PARAMETERS=f"'safe.directory'='{repo}'")
     cut_short = subprocess.run(hook, cwd=repo, env=env, capture_output=True, text=True)
-    assert "\"stderr is not empty\"" in cut_short.stdout and "leaks found: 1" not in cut_short.stdout  # the token unread
+    assert cut_short.returncode == 1, cut_short.stdout + cut_short.stderr
+    if cause == "GIT_TRACE":
+        subprocess.run(["git", "-C", str(repo), "rm", "-q", "--cached", "config.txt"], env=env, check=True)
+        (repo / "notes.txt").write_text("nothing secret here\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "notes.txt"], env=env, check=True)
+        cut_short = subprocess.run(hook, cwd=repo, env=env, capture_output=True, text=True)
+    assert "\"stderr is not empty\"" in cut_short.stdout and "leaks found: 1" not in cut_short.stdout  # nothing read
     assert cut_short.returncode == 1 and "git printed an error (above)" in cut_short.stderr
 
 
@@ -1078,8 +1119,8 @@ def test_sec26_the_block_fails_under_a_git_that_doesn_t_know_its_options(tmp_pat
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     block = re.findall(r"^\(\nset -e\n.*?^\)$", text, re.MULTILINE | re.DOTALL)[0]
     for path, rc in ((os.environ["PATH"], 1), (f"{old}{os.pathsep}{os.environ['PATH']}", 1)):
-        (repo / "tools").mkdir(exist_ok=True)  # the block checks gitleaks against the hook's script (SEC-36)
-        shutil.copy(_HOOK_SCRIPT, repo / "tools")
+        (repo / "tools").mkdir(exist_ok=True)  # the block finds gitleaks with the hook's script (SEC-36)
+        shutil.copy(_RELEASE_SCRIPT, repo / "tools")
         ran = subprocess.run(["bash", "-c", block], cwd=repo, env={**env, "PATH": path}, capture_output=True, text=True)
         assert ran.returncode == rc, ran.stdout + ran.stderr
         assert ("git printed an error (above)" in ran.stdout) == (path != os.environ["PATH"])
@@ -1149,8 +1190,8 @@ def test_qa43_your_gitleaks_variables_can_t_hide_a_token_from_the_block(tmp_path
     env[how] = {"GITLEAKS_CONFIG": str(tmp_path / "rules.toml"), "GITLEAKS_CONFIG_TOML": _NO_RULES}[how]
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     block = re.findall(r"^\(\nset -e\n.*?^\)$", text, re.MULTILINE | re.DOTALL)[0]
-    (repo / "tools").mkdir()  # the block checks gitleaks against the hook's script (SEC-36)
-    shutil.copy(_HOOK_SCRIPT, repo / "tools")
+    (repo / "tools").mkdir()  # the block finds gitleaks with the hook's script (SEC-36)
+    shutil.copy(_RELEASE_SCRIPT, repo / "tools")
     ran = subprocess.run(["bash", "-c", block], cwd=repo, env=env, capture_output=True, text=True)
     assert ran.returncode == 1 and "leaks found: 1" in ran.stdout, ran.stdout + ran.stderr
 

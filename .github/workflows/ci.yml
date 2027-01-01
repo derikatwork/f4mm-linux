@@ -36,7 +36,7 @@ jobs:
       - name: Ruff
         run: ruff check bethmm tests tools
       - name: Shellcheck
-        run: shellcheck install.sh tools/gitleaks-staged.sh
+        run: shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh
 
   secrets:
     name: Secret scan (gitleaks, full history)
@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - name: Install gitleaks (checksum verified)
         # The commit hook runs only the release's files, known by their SHA-256, so
-        # the two grep lines fail when tools/gitleaks-staged.sh names others. The
+        # the two grep lines fail when tools/gitleaks-release.sh names others. The
         # ARM64 archive is downloaded for that check only.
         run: |
           cd "$RUNNER_TEMP"
@@ -61,11 +61,11 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
-          grep -q -x -F "  x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name the x86-64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
+          grep -q -x -F "  x86_64) release=$(sha256sum < gitleaks | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-release.sh" || { echo "::error::tools/gitleaks-release.sh doesn't name the x86-64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
           curl -sSLf -o gitleaks-arm64.tar.gz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
           echo "${GITLEAKS_SHA256_ARM64}  gitleaks-arm64.tar.gz" | sha256sum -c -
-          grep -q -x -F "  aarch64 | arm64) release=$(tar -xzOf gitleaks-arm64.tar.gz gitleaks | sha256sum | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-staged.sh" || { echo "::error::tools/gitleaks-staged.sh doesn't name the ARM64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
+          grep -q -x -F "  aarch64 | arm64) release=$(tar -xzOf gitleaks-arm64.tar.gz gitleaks | sha256sum | cut -d ' ' -f 1);;" "$GITHUB_WORKSPACE/tools/gitleaks-release.sh" || { echo "::error::tools/gitleaks-release.sh doesn't name the ARM64 release's SHA-256, so the commit hook would refuse it"; exit 1; }
       - name: Scan every commit
         # Nothing in the checkout can change what is scanned: the source is .git,
         # which has no checked-out files to take rules, ignores or attributes from;
@@ -75,7 +75,7 @@ jobs:
         # the same command is run by hand. gitleaks stops reading at the first line
         # git writes to stderr, and passes, so scan() fails then (SEC-26).
         run: |
-          scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
+          scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $rc:$out in 0:*"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
           scan "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path .git \
             "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
       - name: Scan every object (each version of each file, and every message)
@@ -88,7 +88,7 @@ jobs:
         # a failed git command fails the step, as does an error git prints to
         # gitleaks (scan()).
         run: |
-          scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
+          scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $rc:$out in 0:*"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
           git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' > "$RUNNER_TEMP/all"
           git init -q --template= "$RUNNER_TEMP/objects"
           while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"

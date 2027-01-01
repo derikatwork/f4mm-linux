@@ -14,7 +14,7 @@
 
 Paste the command and its summary line next to each item, or say why it doesn't apply.
 
-- [ ] Lint: `ruff check bethmm tests tools` and `shellcheck install.sh` pass
+- [ ] Lint: `ruff check bethmm tests tools` and `shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh` pass
 - [ ] Tests: `QT_QPA_PLATFORM=offscreen python -m pytest -q` passes (paste the summary line)
 - [ ] New or changed timing, GUI or concurrency tests passed 3 runs in a row
 - [ ] Every bug fixed here has a test that failed before the fix

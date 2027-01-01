@@ -72,7 +72,7 @@ as trailing whitespace and files with no final newline), so run it before you pu
 
 ```bash
 .venv/bin/ruff check bethmm tests tools                          # lint
-shellcheck install.sh tools/gitleaks-staged.sh                   # shell lint
+shellcheck install.sh tools/gitleaks-staged.sh tools/gitleaks-release.sh  # shell lint
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q          # the full test suite
 .venv/bin/pre-commit run --all-files                             # all of the commit checks at once
 ```
@@ -80,25 +80,26 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q          # the full test
 CI's secret checks scan every commit, every object the history holds (each version
 of each file, and every commit and tag message), and refuse any file kept in Git LFS.
 To run them as CI does, paste this block from the top folder of your checkout. It
-first checks that the first gitleaks on your PATH is the release CI runs, as the commit
-hook does, then works in a new temporary folder and stops at the first check that fails:
+finds the release CI runs on your PATH with the commit hook's own script,
+`tools/gitleaks-release.sh`, and runs that file. It works in a new temporary folder and
+stops at the first check that fails:
 
 ```bash
 (
 set -e
 RUNNER_TEMP=$(mktemp -d)
 unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
-gl=$(command -v gitleaks) || { echo "gitleaks isn't on your PATH. Install gitleaks 8.30.1 as released, as Set up shows"; exit 1; }
-grep -q -F ") release=$(sha256sum < "$gl" | cut -d ' ' -f 1);;" tools/gitleaks-staged.sh || { echo "The first gitleaks on your PATH, $gl, isn't the one CI runs (gitleaks 8.30.1 as released). Install that one as Set up shows, first on your PATH"; exit 1; }
-scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $out in *"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
-scan gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
+[ -f tools/gitleaks-release.sh ] || { echo "Paste this block from the top folder of your checkout, which holds tools/gitleaks-release.sh"; exit 1; }
+gl=$(sh tools/gitleaks-release.sh) || exit 1
+scan() { out=$("$@" 2>&1) && rc=0 || rc=$?; printf '%s\n' "$out"; case $rc:$out in 0:*"stderr is not empty"*) echo "::error::git printed an error (above), so gitleaks read nothing though it passed. Fix that and run it again"; return 1;; esac; return "$rc"; }
+scan "$gl" git --redact --ignore-gitleaks-allow --gitleaks-ignore-path .git \
   "--log-opts=--full-history --all --text --diff-merges=separate --diff-filter=tuxdb --no-color --no-textconv --root --no-show-signature" .git
 git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objectname) %(objecttype)' > "$RUNNER_TEMP/all"
 git init -q --template= "$RUNNER_TEMP/objects"
 while read -r id type; do git --no-replace-objects cat-file "$type" "$id" > "$RUNNER_TEMP/objects/$id"; done < "$RUNNER_TEMP/all"
 git -C "$RUNNER_TEMP/objects" -c core.attributesFile=/dev/null -c core.autocrlf=false add -A -f
 git -C "$RUNNER_TEMP/objects" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=ci -c user.email=ci@example.invalid commit -q -m objects
-scan gitleaks git --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"
+scan "$gl" git --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP/objects/.git" "--log-opts=--all --text --diff-merges=separate --no-color --no-textconv --root --no-show-signature" "$RUNNER_TEMP/objects/.git"
 git --no-replace-objects cat-file --batch-all-objects --batch-check='%(objecttype) %(objectsize) %(objectname)' > "$RUNNER_TEMP/sizes"
 awk '$1 == "blob" && $2 < 1024 { print $3 }' "$RUNNER_TEMP/sizes" > "$RUNNER_TEMP/small"
 git --no-replace-objects cat-file --batch < "$RUNNER_TEMP/small" > "$RUNNER_TEMP/small-blobs"
